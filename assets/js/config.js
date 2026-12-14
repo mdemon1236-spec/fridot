@@ -28,5 +28,6 @@ window.FRIDOT = {
       features: ["Everything in Pro", "Sequence-by-sequence heavy edit", "Story pacing, motion text, sound design", "Color correction and priority delivery"] }
   },
   MENTOR: { name: "1-on-1 Mentorship", price: 30, minutes: 30 },
-  FREE_REVISIONS: 2
+  FREE_REVISIONS: 2,
+  WORK_HOURS_BD: { start: 10, end: 19 }   // working hours in Bangladesh time (24h). Shown to clients in their local time
 };

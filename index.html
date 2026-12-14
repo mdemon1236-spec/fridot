@@ -10,14 +10,14 @@
 <meta property="og:image" content="assets/video/editor.jpg">
 <meta name="theme-color" content="#0B0A12">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%230B0A12'/><text x='7' y='24' font-family='Arial' font-weight='900' font-size='22' fill='%23C4F000'>F</text><circle cx='25' cy='22' r='3' fill='%237C5CFF'/></svg>">
-<link rel="stylesheet" href="assets/css/style.css">
+<link rel="stylesheet" href="assets/css/style.css?v=6">
 </head>
 <body>
 <header class="nav"><div class="wrap">
   <a href="index.html" class="logo"></a>
   <nav>
     <a href="#editing">Editing</a><a href="#pricing">Pricing</a><a href="#mentorship">Mentorship</a>
-    <a href="#how">How it works</a><a href="#faq">FAQ</a><a href="policies.html">Policies</a>
+    <a href="#how">How it works</a><a href="#faq">FAQ</a><a href="policies.html">Policies</a><a href="#" data-chat-link class="hidden">💬 Chat</a>
   </nav>
   <div class="actions">
     <a href="login.html" data-auth-link class="hide-m">Login</a>
@@ -108,11 +108,12 @@
 </div></footer>
 
 <!-- Chatbot: paste a chatbot widget script here later; it can mount into #chatbot-slot -->
-<div id="chatbot-slot"><a href="dashboard.html#chat-panel" class="btn btn-lime chat-fab">💬 Chat with us</a></div>
+<div id="chatbot-slot"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="assets/js/config.js"></script>
-<script src="assets/js/app.js"></script>
+<script src="assets/js/config.js?v=6"></script>
+<script src="assets/js/app.js?v=6"></script>
+<script src="assets/js/chat.js?v=6"></script>
 <script>
 let bill="yearly";
 function drawPlans(){
@@ -140,12 +141,37 @@ $("#mail").href="mailto:"+C.CONTACT_EMAIL;
 const S=C.SOCIAL;
 $("#socials").innerHTML=[["YouTube",S.youtube],["Facebook",S.facebook],["TikTok",S.tiktok],["Instagram",S.instagram],["Discord",S.discord],["All links",S.links]]
   .filter(x=>x[1]).map(([n,u])=>`<a href="${u}" target="_blank" rel="noopener">${n}</a>`).join("")+(C.WHATSAPP?`<a href="${C.WHATSAPP}" target="_blank" rel="noopener">WhatsApp</a>`:"");
-// Auto-play: Editor video starts 1s after load, Mentor plays when it ends
-const v1=$("#v1"),v2=$("#v2");let touched=false;
+// Custom player: controls hide 2s after last touch, mute when scrolled away, gentle default volume
+function setupPlayer(v){
+  const w=document.createElement("div"); w.className="vp"; v.before(w); w.append(v); v.removeAttribute("controls"); v.volume=0.7;
+  w.insertAdjacentHTML("beforeend",`<button class="vp-big" aria-label="Play">▶</button><div class="vp-bar"><button class="vp-pp" aria-label="Play or pause">▶</button><input class="vp-seek" type="range" min="0" max="1000" value="0" aria-label="Seek"><span class="vp-t">0:00</span><button class="vp-m" aria-label="Mute or unmute">🔊</button><input class="vp-vol" type="range" min="0" max="1" step="0.05" value="0.7" aria-label="Volume"><button class="vp-fs" aria-label="Fullscreen">⛶</button></div>`);
+  const q=x=>w.querySelector(x), fmt=t=>Math.floor(t/60)+":"+String(Math.floor(t%60)).padStart(2,"0");
+  let hideT; const show=()=>{ w.classList.add("ui"); clearTimeout(hideT); hideT=setTimeout(()=>{ if(!v.paused) w.classList.remove("ui"); },2000); };
+  const sync=()=>{ q(".vp-pp").textContent=v.paused?"▶":"❚❚"; q(".vp-big").style.display=v.paused?"":"none"; q(".vp-m").textContent=(v.muted||!v.volume)?"🔇":"🔊"; if(v.paused) w.classList.add("ui"); };
+  const toggle=()=>{ v.paused?v.play().catch(()=>{}):v.pause(); };
+  q(".vp-big").onclick=toggle; q(".vp-pp").onclick=toggle;
+  v.addEventListener("click",()=>{ if(w.classList.contains("ui")||matchMedia("(hover:hover)").matches) toggle(); show(); });
+  w.addEventListener("pointermove",show); w.addEventListener("touchstart",show,{passive:true});
+  ["play","pause","volumechange"].forEach(ev=>v.addEventListener(ev,()=>{ sync(); show(); }));
+  v.addEventListener("timeupdate",()=>{ if(v.duration){ q(".vp-seek").value=v.currentTime/v.duration*1000; q(".vp-t").textContent=fmt(v.currentTime)+" / "+fmt(v.duration); } });
+  q(".vp-seek").oninput=e=>{ if(v.duration) v.currentTime=e.target.value/1000*v.duration; show(); };
+  q(".vp-m").onclick=()=>{ v.muted=!v.muted; if(!v.muted&&!v.volume){ v.volume=.7; q(".vp-vol").value=.7; } };
+  q(".vp-vol").oninput=e=>{ v.volume=+e.target.value; v.muted=!v.volume; show(); };
+  q(".vp-fs").onclick=()=>{ if(document.fullscreenElement) document.exitFullscreen(); else if(w.requestFullscreen) w.requestFullscreen(); else v.webkitEnterFullscreen?.(); };
+  let awayT, autoMuted=false;
+  new IntersectionObserver(([en])=>{ clearTimeout(awayT); w.dataset.vis=en.intersectionRatio>=0.3?"1":"0";
+    if(en.intersectionRatio<0.3) awayT=setTimeout(()=>{ if(!v.paused&&!v.muted){ v.muted=true; autoMuted=true; } },1500);
+    else if(autoMuted){ v.muted=false; autoMuted=false; } },{threshold:[0,0.3,1]}).observe(w);
+  sync();
+}
+const v1=$("#v1"),v2=$("#v2"); setupPlayer(v1); setupPlayer(v2);
+// Auto-play: Editor video starts 1s after load, Mentor plays (and scrolls into view) when it ends
+let touched=false;
 const playV=v=>v.play().catch(()=>{v.muted=true;v.play().catch(()=>{});});
-[v1,v2].forEach(v=>{v.addEventListener("play",()=>{(v===v1?v2:v1).pause();});v.addEventListener("pointerdown",()=>touched=true);});
+[v1,v2].forEach(v=>{v.addEventListener("play",()=>{(v===v1?v2:v1).pause();});v.closest(".vp").addEventListener("pointerdown",()=>touched=true);});
 setTimeout(()=>{if(!touched&&v1.paused&&v2.paused)playV(v1);},1000);
-v1.addEventListener("ended",()=>{v2.muted=v1.muted;v2.currentTime=0;playV(v2);});
+v1.addEventListener("ended",()=>{ const watching=v1.closest(".vp").dataset.vis==="1"; v2.muted=v1.muted; v2.currentTime=0; playV(v2);
+  if(watching) v2.closest(".vp").scrollIntoView({behavior:"smooth",block:"center"}); });
 </script>
 </body>
 </html>

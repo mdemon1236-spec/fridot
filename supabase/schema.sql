@@ -116,3 +116,53 @@ create policy "avatar update" on storage.objects for update to authenticated
 grant usage on schema public to anon, authenticated;
 grant select, insert, update, delete on public.profiles, public.subscriptions, public.orders to authenticated;
 grant execute on function public.is_admin(), public.is_owner() to authenticated;
+
+-- Chat between clients and admins
+create table if not exists public.messages (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  sender_id uuid not null references auth.users(id) on delete cascade,
+  body text not null check (char_length(body) between 1 and 2000),
+  created_at timestamptz default now()
+);
+create index if not exists messages_user_idx on public.messages(user_id, created_at);
+alter table public.messages enable row level security;
+drop policy if exists "messages read" on public.messages;
+create policy "messages read" on public.messages for select using (user_id = auth.uid() or is_admin());
+drop policy if exists "messages send" on public.messages;
+create policy "messages send" on public.messages for insert with check (sender_id = auth.uid() and (user_id = auth.uid() or is_admin()));
+grant select, insert on public.messages to authenticated;
+alter publication supabase_realtime add table public.messages;
+
+-- Chat rules: blocking, urgent flag, admin online status, who may chat
+alter table public.profiles add column if not exists blocked boolean not null default false;
+alter table public.messages add column if not exists urgent boolean not null default false;
+create table if not exists public.site_status (id int primary key default 1 check (id = 1), admin_last_seen timestamptz);
+insert into public.site_status (id) values (1) on conflict do nothing;
+alter table public.site_status enable row level security;
+drop policy if exists "status read" on public.site_status;
+create policy "status read" on public.site_status for select using (true);
+drop policy if exists "status admin" on public.site_status;
+create policy "status admin" on public.site_status for update using (is_admin());
+grant select on public.site_status to anon, authenticated;
+grant update on public.site_status to authenticated;
+create or replace function public.can_chat(uid uuid) returns boolean language sql stable security definer set search_path = public as $$
+  select not coalesce((select blocked from profiles where id = uid), true)
+    and exists (select 1 from subscriptions s where s.user_id = uid
+      and (s.status = 'active' or (s.status = 'pending_payment' and s.created_at > now() - interval '24 hours'))) $$;
+grant execute on function public.can_chat(uuid) to authenticated;
+drop policy if exists "messages send" on public.messages;
+create policy "messages send" on public.messages for insert with check (
+  sender_id = auth.uid() and (is_admin() or (user_id = auth.uid() and can_chat(auth.uid()))));
+create or replace function public.protect_profile() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is not null then
+    if new.role is distinct from old.role and (not is_owner() or old.role = 'owner') then
+      raise exception 'Only the owner can change roles';
+    end if;
+    if not is_admin() then new.blocked := old.blocked; end if;
+    if old.role = 'owner' then new.blocked := false; end if;
+    new.email := old.email;
+  end if;
+  return new;
+end $$;

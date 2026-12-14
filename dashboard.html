@@ -3,11 +3,11 @@
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Dashboard — Fridot</title>
-<link rel="stylesheet" href="assets/css/style.css">
+<link rel="stylesheet" href="assets/css/style.css?v=6">
 </head>
 <body>
 <header class="nav"><div class="wrap"><a href="index.html" class="logo"></a>
-  <div class="actions"><a href="admin.html" id="adminlink" class="hidden lime">Admin</a><a href="index.html#pricing" class="hide-m">Plans</a><button class="btn btn-dark btn-sm" onclick="logout()">Log out</button></div>
+  <div class="actions"><a href="admin.html" id="adminlink" class="hidden lime">Admin</a><a href="#" data-chat-link class="hidden">💬 Chat</a><a href="index.html#pricing" class="hide-m">Plans</a><button class="btn btn-dark btn-sm" onclick="logout()">Log out</button></div>
 </div></header>
 <main class="wrap app" id="app" style="opacity:0">
   <div class="app-head">
@@ -43,12 +43,11 @@
 
   <div class="panel"><h3>Your videos</h3><div class="tbl" id="orders"></div></div>
 
-  <div class="panel" id="chat-panel"><h3>Chat with Fridot</h3><div id="chat"></div></div>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="assets/js/config.js"></script>
-<script src="assets/js/app.js"></script>
-<script src="assets/js/chat.js"></script>
+<script src="assets/js/config.js?v=6"></script>
+<script src="assets/js/app.js?v=6"></script>
+<script src="assets/js/chat.js?v=6"></script>
 <script>
 let me,session,subs=[];
 const q=new URLSearchParams(location.search);
@@ -75,8 +74,6 @@ async function load(){
   showCheckout();
   await loadSubs(); await loadOrders();
   $("#app").style.opacity=1;
-  mountChat($("#chat"),me.id,me,"Chat with the Fridot team");
-  if(location.hash==="#chat-panel") $("#chat-panel").scrollIntoView();
 }
 
 function showCheckout(){
@@ -93,7 +90,7 @@ function showCheckout(){
     const {error}=await sb.from("subscriptions").insert({user_id:me.id,plan,billing:plan==="mentor"?"one_time":billing,price:info.price,minutes_total:info.minutes});
     if(error){$("#co-go").disabled=false;return Object.assign($("#co-msg"),{textContent:error.message,className:"msg err"});}
     history.replaceState(null,"","dashboard.html");
-    $("#checkout").classList.add("hidden"); await loadSubs();
+    $("#checkout").classList.add("hidden"); await loadSubs(); initChatPopup();
   };
 }
 
