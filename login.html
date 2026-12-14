@@ -16,12 +16,7 @@
   <div class="or">or use your email</div>
   <form id="f-email">
     <div class="field"><label for="email">Email</label><input id="email" type="email" required placeholder="you@example.com" autocomplete="email"></div>
-    <button class="btn btn-lime" style="width:100%">Send me a code</button>
-  </form>
-  <form id="f-code" class="hidden">
-    <div class="field"><label for="code">Enter the code from the email (or just click the link in it)</label><input id="code" inputmode="numeric" maxlength="8" required placeholder="123456" autocomplete="one-time-code"></div>
-    <button class="btn btn-lime" style="width:100%">Verify and continue</button>
-    <button type="button" class="btn btn-dark" id="back" style="width:100%;margin-top:10px">Use a different email</button>
+    <button class="btn btn-lime" style="width:100%">Email me a login link</button>
   </form>
   <p class="msg" id="msg"></p>
   <p class="muted" style="font-size:12px;margin-top:16px">By continuing you agree to our <a class="lime" href="policies.html">Terms</a> and <a class="lime" href="policies.html#privacy">Privacy Policy</a>.</p>
@@ -46,16 +41,9 @@ $("#f-email").onsubmit=async e=>{
   const email=$("#email").value.trim();
   const {error}=await sb.auth.signInWithOtp({email,options:{shouldCreateUser:true,emailRedirectTo:new URL(safeNext,location.href).href}});
   if(error) return msg(error.message);
-  $("#f-email").classList.add("hidden"); $("#f-code").classList.remove("hidden"); $("#google").classList.add("hidden");
-  msg("Check your inbox (and spam): click the login link, or enter the code here.",true);
+  $("#f-email").classList.add("hidden"); $("#google").classList.add("hidden"); $(".or").classList.add("hidden");
+  msg("Done! Check your inbox (and spam) and click the login link we sent you.",true);
 };
-$("#f-code").onsubmit=async e=>{
-  e.preventDefault();
-  const {error}=await sb.auth.verifyOtp({email:$("#email").value.trim(),token:$("#code").value.trim(),type:"email"});
-  if(error) return msg("That code didn't work. Check it and try again.");
-  location.href=safeNext;
-};
-$("#back").onclick=()=>{$("#f-code").classList.add("hidden");$("#f-email").classList.remove("hidden");$("#google").classList.remove("hidden");msg("");};
 </script>
 </body>
 </html>
