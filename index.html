@@ -33,7 +33,7 @@
   <p class="lead">Pick what you need: let us edit your videos, or learn how to grow your own channel one-on-one.</p>
   <div class="choice">
     <div class="ccard" id="editing">
-      <video src="assets/video/editor.mp4" poster="assets/video/editor.jpg" controls playsinline preload="metadata"></video>
+      <video id="v1" src="assets/video/editor.mp4" poster="assets/video/editor.jpg" controls playsinline preload="metadata"></video>
       <div class="body">
         <span class="tag">Editor</span>
         <h3>Get your video edited like a pro</h3>
@@ -42,7 +42,7 @@
       </div>
     </div>
     <div class="ccard">
-      <video src="assets/video/mentor.mp4" poster="assets/video/mentor.jpg" controls playsinline preload="metadata"></video>
+      <video id="v2" src="assets/video/mentor.mp4" poster="assets/video/mentor.jpg" controls playsinline preload="metadata"></video>
       <div class="body">
         <span class="tag">Mentor</span>
         <h3>Grow your channel with 1-on-1 mentorship</h3>
@@ -140,6 +140,12 @@ $("#mail").href="mailto:"+C.CONTACT_EMAIL;
 const S=C.SOCIAL;
 $("#socials").innerHTML=[["YouTube",S.youtube],["Facebook",S.facebook],["TikTok",S.tiktok],["Instagram",S.instagram],["Discord",S.discord],["All links",S.links]]
   .filter(x=>x[1]).map(([n,u])=>`<a href="${u}" target="_blank" rel="noopener">${n}</a>`).join("")+(C.WHATSAPP?`<a href="${C.WHATSAPP}" target="_blank" rel="noopener">WhatsApp</a>`:"");
+// Auto-play: Editor video starts 2s after load, Mentor plays when it ends
+const v1=$("#v1"),v2=$("#v2");let touched=false;
+const playV=v=>v.play().catch(()=>{v.muted=true;v.play().catch(()=>{});});
+[v1,v2].forEach(v=>{v.addEventListener("play",()=>{(v===v1?v2:v1).pause();});v.addEventListener("pointerdown",()=>touched=true);});
+setTimeout(()=>{if(!touched&&v1.paused&&v2.paused)playV(v1);},2000);
+v1.addEventListener("ended",()=>{v2.muted=v1.muted;v2.currentTime=0;playV(v2);});
 </script>
 </body>
 </html>
