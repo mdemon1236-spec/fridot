@@ -10,7 +10,7 @@
 <meta property="og:image" content="assets/video/editor.jpg">
 <meta name="theme-color" content="#0B0A12">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%230B0A12'/><text x='7' y='24' font-family='Arial' font-weight='900' font-size='22' fill='%23C4F000'>F</text><circle cx='25' cy='22' r='3' fill='%237C5CFF'/></svg>">
-<link rel="stylesheet" href="assets/css/style.css?v=11">
+<link rel="stylesheet" href="assets/css/style.css?v=12">
 </head>
 <body>
 <div id="loader"><span class="logo"></span></div>
@@ -168,10 +168,20 @@ function setupPlayer(v){
 const v1=$("#v1"),v2=$("#v2"); setupPlayer(v1); setupPlayer(v2);
 // Auto-play: Editor video starts 1s after the loading screen, Mentor plays (and scrolls into view) when it ends
 let touched=false;
-const playV=v=>v.play().catch(()=>{v.muted=true;v.play().catch(()=>{});});
+// Browsers only allow sound after the visitor interacts. If autoplay had to start muted,
+// show "Tap for sound" and turn sound on at the visitor's first tap, click or key press anywhere.
+function soundHint(v){
+  const w=v.closest(".vp"); if(w.querySelector(".vp-snd")) return;
+  w.insertAdjacentHTML("beforeend",`<button class="vp-snd">${icon("vol",16)} Tap for sound</button>`);
+  const b=w.querySelector(".vp-snd");
+  const on=()=>{ [v1,v2].forEach(x=>{ x.muted=false; if(!x.volume) x.volume=.7; }); $$(".vp-snd").forEach(x=>x.remove()); document.removeEventListener("pointerdown",on,true); document.removeEventListener("keydown",on,true); };
+  b.onclick=e=>{ e.stopPropagation(); on(); };
+  document.addEventListener("pointerdown",on,true); document.addEventListener("keydown",on,true);
+}
+const playV=v=>v.play().catch(()=>{ v.muted=true; v.play().then(()=>soundHint(v)).catch(()=>{}); });
 [v1,v2].forEach(v=>{v.addEventListener("play",()=>{(v===v1?v2:v1).pause();});v.closest(".vp").addEventListener("pointerdown",()=>touched=true);});
 document.addEventListener("fridot:ready",()=>setTimeout(()=>{if(!touched&&v1.paused&&v2.paused&&v1.closest(".vp").dataset.vis!=="0")playV(v1);},1000),{once:true});
-v1.addEventListener("ended",()=>{ const watching=v1.closest(".vp").dataset.vis==="1"; v2.muted=v1.muted; v2.currentTime=0; playV(v2);
+v1.addEventListener("ended",()=>{ const watching=v1.closest(".vp").dataset.vis==="1"; v2.muted=v1.muted; v2.currentTime=0; playV(v2); if(v2.muted) soundHint(v2);
   if(watching) v2.closest(".vp").scrollIntoView({behavior:"smooth",block:"center"}); });
 </script>
 </body>
