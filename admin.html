@@ -12,7 +12,7 @@
 </div></header>
 <main class="wrap app" id="app" style="opacity:0">
   <h2>Admin</h2>
-  <div class="tabs"><button data-t="subs" class="on">Plans</button><button data-t="orders">Videos</button><button data-t="users">Users</button></div>
+  <div class="tabs"><button data-t="subs" class="on">Plans</button><button data-t="orders">Videos</button><button data-t="users">Users</button><button data-t="chats">Chats</button></div>
 
   <div id="t-subs" class="panel">
     <div style="display:flex;gap:10px;align-items:center;margin-bottom:12px;flex-wrap:wrap"><h3 style="margin:0;flex:1">Plans</h3>
@@ -33,11 +33,13 @@
     <p class="muted" style="font-size:13px;margin-bottom:10px">A person must log in once before you can make them admin.</p>
     <div class="tbl" id="users"></div>
   </div>
+  <div id="t-chats" class="panel hidden"><h3>Chats</h3><div class="admin-chat"><div id="threads"></div><div id="achat"><p class="muted">Pick a conversation.</p></div></div></div>
   <p class="msg" id="msg"></p>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="assets/js/config.js"></script>
 <script src="assets/js/app.js"></script>
+<script src="assets/js/chat.js"></script>
 <script>
 let me;
 const say=(t,ok)=>Object.assign($("#msg"),{textContent:t,className:"msg "+(ok?"ok":"err")});
@@ -45,7 +47,7 @@ const planName=p=>p==="mentor"?C.MENTOR.name:(C.PLANS[p]?.name||p);
 
 $$(".tabs button").forEach(b=>b.onclick=()=>{
   $$(".tabs button").forEach(x=>x.classList.toggle("on",x===b));
-  ["subs","orders","users"].forEach(t=>$("#t-"+t).classList.toggle("hidden",t!==b.dataset.t));
+  ["subs","orders","users","chats"].forEach(t=>$("#t-"+t).classList.toggle("hidden",t!==b.dataset.t));
 });
 
 async function init(){
@@ -53,7 +55,8 @@ async function init(){
   me=await getProfile();
   if(!me||!["admin","owner"].includes(me.role)){ location.href="dashboard.html"; return; }
   if(me.role==="owner") $("#owner-tools").classList.remove("hidden");
-  await Promise.all([loadSubs(),loadOrders(),loadUsers()]);
+  await Promise.all([loadSubs(),loadOrders(),loadUsers(),loadThreads()]);
+  sb.channel("all-chats").on("postgres_changes",{event:"INSERT",schema:"public",table:"messages"},()=>loadThreads()).subscribe();
   $("#app").style.opacity=1;
 }
 
@@ -119,6 +122,14 @@ $("#add-admin").onclick=async()=>{
   if(!data) return say("No user with that email yet. Ask them to log in once.");
   setRole(data.id,"admin");
 };
+let openThread=null;
+async function loadThreads(){
+  const {data,error}=await sb.from("messages").select("user_id,body,created_at,profiles(email,full_name,avatar_url)").order("created_at",{ascending:false}).limit(500);
+  if(error) return say(error.message);
+  const seen=new Map(); (data||[]).forEach(m=>{ if(!seen.has(m.user_id)) seen.set(m.user_id,m); });
+  $("#threads").innerHTML=seen.size?[...seen.values()].map(m=>`<div class="thread ${m.user_id===openThread?"on":""}" data-u="${m.user_id}">${avatarHTML(m.profiles,36)}<div><b>${esc(m.profiles?.full_name||m.profiles?.email||"User")}</b><div class="t-last">${esc(m.body)}</div></div></div>`).join(""):'<p class="muted">No chats yet.</p>';
+  $$("#threads .thread").forEach(t=>t.onclick=()=>{ openThread=t.dataset.u; $$("#threads .thread").forEach(x=>x.classList.toggle("on",x===t)); const p=seen.get(openThread).profiles; mountChat($("#achat"),openThread,me,"Chat with "+(p?.full_name||p?.email||"user")); });
+}
 $("#sf").onchange=loadSubs; $("#of").onchange=loadOrders;
 init();
 </script>
