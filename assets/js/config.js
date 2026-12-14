@@ -12,7 +12,7 @@ window.FRIDOT = {
   SOCIAL: {
     youtube: "https://www.youtube.com/donbhai",
     facebook: "https://www.facebook.com/donbhai.fb",
-    tiktok: "https://tiktok.com/@donbhai.official",
+    tiktok: "https://www.tiktok.com/@donbhai_gaming",
     instagram: "https://instagram.com/donbhai_bd",
     discord: "https://discord.gg/cjtcXuK6f2",
     links: "https://donbhai.bio.link"
