@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard — Fridot</title>
+<link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+<header class="nav"><div class="wrap"><a href="index.html" class="logo"></a>
+  <div class="actions"><a href="admin.html" id="adminlink" class="hidden lime">Admin</a><a href="index.html#pricing" class="hide-m">Plans</a><button class="btn btn-dark btn-sm" onclick="logout()">Log out</button></div>
+</div></header>
+<main class="wrap app" id="app" style="opacity:0">
+  <div class="app-head">
+    <div id="av"></div>
+    <div style="flex:1;min-width:200px"><h2 style="font-size:26px;margin:0" id="hello"></h2><div class="muted" id="em"></div></div>
+    <label class="btn btn-dark btn-sm">Change photo<input type="file" id="avfile" accept="image/*" hidden></label>
+  </div>
+
+  <div class="panel hidden" id="checkout">
+    <h3>Checkout</h3>
+    <div id="co-body"></div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px">
+      <button class="btn btn-lime" id="co-go">Confirm and request plan</button>
+      <a class="btn btn-dark" href="dashboard.html">Cancel</a>
+    </div>
+    <p class="msg" id="co-msg"></p>
+  </div>
+
+  <div class="panel"><h3>Your plans</h3><div id="subs"></div></div>
+
+  <div class="panel" id="submit-panel">
+    <h3>Send a new video</h3>
+    <form id="f-order">
+      <div class="field"><label>Plan</label><select id="o-sub" required></select></div>
+      <div class="field"><label>Video title</label><input id="o-title" required maxlength="120" placeholder="Free Fire hide-and-seek episode 12"></div>
+      <div class="field"><label>Footage link (Google Drive, Dropbox…)</label><input id="o-link" type="url" required placeholder="https://drive.google.com/…"></div>
+      <div class="field"><label>Expected finished length (minutes)</label><input id="o-min" type="number" min="1" max="120" step="1" required value="5"></div>
+      <div class="field"><label>Notes for the editor</label><textarea id="o-notes" rows="3" maxlength="2000" placeholder="Style, music mood, reference video links…"></textarea></div>
+      <button class="btn btn-lime">Submit video</button>
+      <p class="msg" id="o-msg"></p>
+    </form>
+  </div>
+
+  <div class="panel"><h3>Your videos</h3><div class="tbl" id="orders"></div></div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="assets/js/config.js"></script>
+<script src="assets/js/app.js"></script>
+<script>
+let me,session,subs=[];
+const q=new URLSearchParams(location.search);
+
+function planInfo(plan,billing){
+  if(plan==="mentor") return {name:C.MENTOR.name,price:C.MENTOR.price,minutes:C.MENTOR.minutes,unit:"one-time"};
+  const p=C.PLANS[plan]; if(!p) return null;
+  const b=billing==="yearly"?"yearly":"monthly";
+  return {name:p.name,price:p[b],minutes:p.minutes,unit:b==="yearly"?`/mo, billed $${p[b]*12} yearly`:"/mo"};
+}
+
+async function load(){
+  session=await requireAuth(); if(!session) return;
+  me=await getProfile();
+  if(!me){ $("#app").innerHTML='<div class="notice">Your profile is being created. Refresh in a moment.</div>'; $("#app").style.opacity=1; return; }
+  $("#av").innerHTML=avatarHTML(me);
+  $("#hello").textContent="Hi, "+(me.full_name||"there");
+  $("#em").textContent=me.email;
+  if(["admin","owner"].includes(me.role)) $("#adminlink").classList.remove("hidden");
+  showCheckout();
+  await loadSubs(); await loadOrders();
+  $("#app").style.opacity=1;
+}
+
+function showCheckout(){
+  const plan=q.get("plan"); if(!plan) return;
+  const billing=q.get("billing")||"monthly";
+  const info=planInfo(plan,billing); if(!info) return;
+  $("#checkout").classList.remove("hidden");
+  $("#co-body").innerHTML=`<p style="font-size:18px"><b>${esc(info.name)}</b>${plan!=="mentor"?` · ${label(billing)}`:""}</p>
+    <p class="price" style="font-size:36px;font-weight:800">$${info.price}<span class="muted" style="font-size:14px;font-weight:500"> ${info.unit}</span></p>
+    <p class="muted">${plan==="mentor"?"30-minute live 1-on-1 call.":`${info.minutes} minutes of finished video per month.`}</p>
+    <p class="muted" style="margin-top:8px">After you confirm, we'll email payment instructions to <b>${esc(me.email)}</b>. Your plan is activated once payment is received.</p>`;
+  $("#co-go").onclick=async()=>{
+    $("#co-go").disabled=true;
+    const {error}=await sb.from("subscriptions").insert({user_id:me.id,plan,billing:plan==="mentor"?"one_time":billing,price:info.price,minutes_total:info.minutes});
+    if(error){$("#co-go").disabled=false;return Object.assign($("#co-msg"),{textContent:error.message,className:"msg err"});}
+    history.replaceState(null,"","dashboard.html");
+    $("#checkout").classList.add("hidden"); await loadSubs();
+  };
+}
+
+async function loadSubs(){
+  const {data}=await sb.from("subscriptions").select("*").order("created_at",{ascending:false});
+  subs=data||[];
+  $("#subs").innerHTML=subs.length?subs.map(s=>{
+    const pct=s.minutes_total?Math.min(100,Math.round(s.minutes_used/s.minutes_total*100)):0;
+    const name=s.plan==="mentor"?C.MENTOR.name:(C.PLANS[s.plan]?.name||s.plan);
+    return `<div style="padding:14px 0;border-bottom:1px solid var(--line)">
+      <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><b>${esc(name)} <span class="muted" style="font-weight:400">· ${label(s.billing)} · $${s.price}</span></b><span class="pill ${s.status}">${label(s.status)}</span></div>
+      ${s.plan==="mentor"?`<div class="muted" style="font-size:14px;margin-top:6px">${s.status==="active"?(C.CALENDLY?`<a class="lime" href="${C.CALENDLY}" target="_blank" rel="noopener">Pick your session time →</a>`:"We'll email you to schedule your session."):"Waiting for payment confirmation."}</div>`:
+      `<div class="bar"><i style="width:${pct}%"></i></div>
+      <div class="muted" style="font-size:14px">${s.minutes_used} of ${s.minutes_total} min used · <span class="lime">${Math.max(0,s.minutes_total-s.minutes_used)} min left</span>${s.period_end?` · renews ${fmtDate(s.period_end)}`:""}</div>`}
+      ${s.status==="pending_payment"?`<div class="muted" style="font-size:13px;margin-top:6px">Payment instructions will arrive by email. Questions? <a class="lime" href="mailto:${C.CONTACT_EMAIL}">${C.CONTACT_EMAIL}</a></div>`:""}
+    </div>`;}).join(""):`<p class="muted">No plan yet. <a class="lime" href="index.html#pricing">See plans →</a></p>`;
+  const act=subs.filter(s=>s.status==="active"&&s.plan!=="mentor");
+  $("#o-sub").innerHTML=act.map(s=>`<option value="${s.id}">${esc(C.PLANS[s.plan]?.name||s.plan)} — ${Math.max(0,s.minutes_total-s.minutes_used)} min left</option>`).join("");
+  $("#submit-panel").classList.toggle("hidden",!act.length);
+}
+
+async function loadOrders(){
+  const {data}=await sb.from("orders").select("*").order("created_at",{ascending:false});
+  $("#orders").innerHTML=(data&&data.length)?`<table><tr><th>Video</th><th>Length</th><th>Status</th><th>Revisions left</th><th>Delivery</th><th>Sent</th></tr>${data.map(o=>`<tr>
+    <td><b>${esc(o.title)}</b><br><a class="muted" style="font-size:12px" href="${esc(o.drive_link)}" target="_blank" rel="noopener">footage link</a></td>
+    <td>${o.minutes} min</td><td><span class="pill ${o.status}">${label(o.status)}</span></td>
+    <td>${Math.max(0,C.FREE_REVISIONS-o.revisions_used)} free${o.status==="completed"||o.status==="in_review"?` · <a class="lime" href="mailto:${C.CONTACT_EMAIL}?subject=${encodeURIComponent("Revision request: "+o.title)}">request</a>`:""}</td>
+    <td>${o.delivery_link?`<a class="lime" href="${esc(o.delivery_link)}" target="_blank" rel="noopener">Download</a>`:"—"}</td>
+    <td>${fmtDate(o.created_at)}</td></tr>`).join("")}</table>`:`<p class="muted">No videos yet.</p>`;
+}
+
+$("#f-order").onsubmit=async e=>{
+  e.preventDefault();
+  const link=$("#o-link").value.trim();
+  if(!/^https:\/\//.test(link)) return Object.assign($("#o-msg"),{textContent:"Enter a link that starts with https://",className:"msg err"});
+  const {error}=await sb.from("orders").insert({user_id:me.id,subscription_id:$("#o-sub").value,title:$("#o-title").value.trim(),drive_link:link,minutes:+$("#o-min").value,notes:$("#o-notes").value.trim()});
+  if(error) return Object.assign($("#o-msg"),{textContent:error.message,className:"msg err"});
+  e.target.reset(); Object.assign($("#o-msg"),{textContent:"Video sent. We'll start soon.",className:"msg ok"}); loadOrders();
+};
+
+$("#avfile").onchange=async e=>{
+  const f=e.target.files[0]; if(!f) return;
+  if(f.size>2*1024*1024) return alert("Please choose an image under 2 MB.");
+  const path=`${me.id}/avatar-${Date.now()}.${(f.name.split(".").pop()||"jpg").toLowerCase()}`;
+  const up=await sb.storage.from("avatars").upload(path,f,{upsert:true});
+  if(up.error) return alert(up.error.message);
+  const url=sb.storage.from("avatars").getPublicUrl(path).data.publicUrl;
+  await sb.from("profiles").update({avatar_url:url}).eq("id",me.id);
+  me.avatar_url=url; $("#av").innerHTML=avatarHTML(me);
+};
+load();
+</script>
+</body>
+</html>

@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Admin — Fridot</title>
+<link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+<header class="nav"><div class="wrap"><a href="index.html" class="logo"></a>
+  <div class="actions"><a href="dashboard.html">My dashboard</a><button class="btn btn-dark btn-sm" onclick="logout()">Log out</button></div>
+</div></header>
+<main class="wrap app" id="app" style="opacity:0">
+  <h2>Admin</h2>
+  <div class="tabs"><button data-t="subs" class="on">Plans</button><button data-t="orders">Videos</button><button data-t="users">Users</button></div>
+
+  <div id="t-subs" class="panel">
+    <div style="display:flex;gap:10px;align-items:center;margin-bottom:12px;flex-wrap:wrap"><h3 style="margin:0;flex:1">Plans</h3>
+      <select id="sf" style="width:auto"><option value="">All</option><option value="pending_payment">Pending payment</option><option value="active">Active</option><option value="cancelled">Cancelled</option></select></div>
+    <div class="tbl" id="subs"></div>
+  </div>
+  <div id="t-orders" class="panel hidden">
+    <div style="display:flex;gap:10px;align-items:center;margin-bottom:12px;flex-wrap:wrap"><h3 style="margin:0;flex:1">Videos</h3>
+      <select id="of" style="width:auto"><option value="">All</option><option>submitted</option><option>in_progress</option><option>in_review</option><option>completed</option></select></div>
+    <div class="tbl" id="orders"></div>
+  </div>
+  <div id="t-users" class="panel hidden">
+    <h3>Users</h3>
+    <div id="owner-tools" class="hidden" style="display:flex;gap:10px;margin-bottom:14px;flex-wrap:wrap">
+      <input id="new-admin" type="email" placeholder="Email of a user to make admin" style="flex:1;min-width:220px">
+      <button class="btn btn-lime btn-sm" id="add-admin">Make admin</button>
+    </div>
+    <p class="muted" style="font-size:13px;margin-bottom:10px">A person must log in once before you can make them admin.</p>
+    <div class="tbl" id="users"></div>
+  </div>
+  <p class="msg" id="msg"></p>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="assets/js/config.js"></script>
+<script src="assets/js/app.js"></script>
+<script>
+let me;
+const say=(t,ok)=>Object.assign($("#msg"),{textContent:t,className:"msg "+(ok?"ok":"err")});
+const planName=p=>p==="mentor"?C.MENTOR.name:(C.PLANS[p]?.name||p);
+
+$$(".tabs button").forEach(b=>b.onclick=()=>{
+  $$(".tabs button").forEach(x=>x.classList.toggle("on",x===b));
+  ["subs","orders","users"].forEach(t=>$("#t-"+t).classList.toggle("hidden",t!==b.dataset.t));
+});
+
+async function init(){
+  if(!await requireAuth()) return;
+  me=await getProfile();
+  if(!me||!["admin","owner"].includes(me.role)){ location.href="dashboard.html"; return; }
+  if(me.role==="owner") $("#owner-tools").classList.remove("hidden");
+  await Promise.all([loadSubs(),loadOrders(),loadUsers()]);
+  $("#app").style.opacity=1;
+}
+
+async function loadSubs(){
+  let qy=sb.from("subscriptions").select("*,profiles(email,full_name)").order("created_at",{ascending:false});
+  if($("#sf").value) qy=qy.eq("status",$("#sf").value);
+  const {data,error}=await qy; if(error) return say(error.message);
+  $("#subs").innerHTML=`<table><tr><th>Client</th><th>Plan</th><th>Status</th><th>Minutes used / total</th><th>Renews</th><th></th></tr>${data.map(s=>`<tr data-id="${s.id}">
+    <td><b>${esc(s.profiles?.full_name||"")}</b><br><span class="muted" style="font-size:12px">${esc(s.profiles?.email)}</span></td>
+    <td>${esc(planName(s.plan))}<br><span class="muted" style="font-size:12px">${label(s.billing)} · $${s.price}</span></td>
+    <td><select class="s-status" style="width:auto">${["pending_payment","active","cancelled"].map(v=>`<option value="${v}" ${v===s.status?"selected":""}>${label(v)}</option>`).join("")}</select></td>
+    <td style="white-space:nowrap"><input class="s-used" type="number" min="0" step="1" value="${s.minutes_used}" style="width:76px"> / <input class="s-total" type="number" min="0" step="1" value="${s.minutes_total}" style="width:76px"></td>
+    <td><input class="s-end" type="date" value="${s.period_end||""}" style="width:150px"></td>
+    <td><button class="btn btn-lime btn-sm s-save">Save</button></td></tr>`).join("")}</table>`;
+  $$("#subs .s-save").forEach(b=>b.onclick=async()=>{
+    const tr=b.closest("tr"),id=tr.dataset.id,s=data.find(x=>x.id===id);
+    const status=$(".s-status",tr).value; let end=$(".s-end",tr).value||null;
+    if(status==="active"&&!end&&s.plan!=="mentor"){const d=new Date();d.setMonth(d.getMonth()+(s.billing==="yearly"?12:1));end=d.toISOString().slice(0,10);}
+    const {error}=await sb.from("subscriptions").update({status,minutes_used:+$(".s-used",tr).value,minutes_total:+$(".s-total",tr).value,period_end:end}).eq("id",id);
+    error?say(error.message):(say("Saved",true),loadSubs());
+  });
+}
+
+async function loadOrders(){
+  let qy=sb.from("orders").select("*,profiles(email,full_name)").order("created_at",{ascending:false});
+  if($("#of").value) qy=qy.eq("status",$("#of").value);
+  const {data,error}=await qy; if(error) return say(error.message);
+  $("#orders").innerHTML=`<table><tr><th>Video</th><th>Client</th><th>Min</th><th>Status</th><th>Revisions used</th><th>Delivery link</th><th></th></tr>${data.map(o=>`<tr data-id="${o.id}">
+    <td><b>${esc(o.title)}</b><br><a class="lime" style="font-size:12px" href="${esc(o.drive_link)}" target="_blank" rel="noopener">footage</a>${o.notes?`<div class="muted" style="font-size:12px;max-width:260px">${esc(o.notes)}</div>`:""}</td>
+    <td>${esc(o.profiles?.full_name||"")}<br><span class="muted" style="font-size:12px">${esc(o.profiles?.email)}</span></td>
+    <td>${o.minutes}</td>
+    <td><select class="o-status" style="width:auto">${["submitted","in_progress","in_review","completed"].map(v=>`<option value="${v}" ${v===o.status?"selected":""}>${label(v)}</option>`).join("")}</select></td>
+    <td><input class="o-rev" type="number" min="0" step="1" value="${o.revisions_used}" style="width:66px"></td>
+    <td><input class="o-link" type="url" value="${esc(o.delivery_link||"")}" placeholder="https://…" style="min-width:160px"></td>
+    <td><button class="btn btn-lime btn-sm o-save">Save</button></td></tr>`).join("")}</table>`;
+  $$("#orders .o-save").forEach(b=>b.onclick=async()=>{
+    const tr=b.closest("tr"),id=tr.dataset.id,old=data.find(x=>x.id===id),status=$(".o-status",tr).value;
+    const {error}=await sb.from("orders").update({status,revisions_used:+$(".o-rev",tr).value,delivery_link:$(".o-link",tr).value.trim()||null,updated_at:new Date().toISOString()}).eq("id",id);
+    if(error) return say(error.message);
+    if(status==="completed"&&old.status!=="completed"){
+      const r=await sb.functions.invoke("notify",{body:{order_id:id}});
+      say(r.error?"Saved, but the email didn't send (check the notify function setup).":"Saved and the client was emailed.",!r.error);
+    } else say("Saved",true);
+    loadOrders();
+  });
+}
+
+async function loadUsers(){
+  const {data,error}=await sb.from("profiles").select("*").order("created_at",{ascending:false});
+  if(error) return say(error.message);
+  $("#users").innerHTML=`<table><tr><th></th><th>Name</th><th>Email</th><th>Role</th><th>Joined</th>${me.role==="owner"?"<th></th>":""}</tr>${data.map(u=>`<tr>
+    <td>${avatarHTML(u,32)}</td><td>${esc(u.full_name||"")}</td><td>${esc(u.email)}</td><td><span class="pill ${u.role==="client"?"":"in_progress"}">${label(u.role)}</span></td><td>${fmtDate(u.created_at)}</td>
+    ${me.role==="owner"&&u.role!=="owner"?`<td><button class="btn btn-dark btn-sm" data-role="${u.role==="admin"?"client":"admin"}" data-id="${u.id}">${u.role==="admin"?"Remove admin":"Make admin"}</button></td>`:me.role==="owner"?"<td></td>":""}</tr>`).join("")}</table>`;
+  $$("#users [data-role]").forEach(b=>b.onclick=()=>setRole(b.dataset.id,b.dataset.role));
+}
+async function setRole(id,role){
+  const {error}=await sb.from("profiles").update({role}).eq("id",id);
+  error?say(error.message):(say("Role updated",true),loadUsers());
+}
+$("#add-admin").onclick=async()=>{
+  const email=$("#new-admin").value.trim().toLowerCase(); if(!email) return say("Enter an email first");
+  const {data}=await sb.from("profiles").select("id").ilike("email",email).maybeSingle();
+  if(!data) return say("No user with that email yet. Ask them to log in once.");
+  setRole(data.id,"admin");
+};
+$("#sf").onchange=loadSubs; $("#of").onchange=loadOrders;
+init();
+</script>
+</body>
+</html>
