@@ -140,11 +140,11 @@ $("#mail").href="mailto:"+C.CONTACT_EMAIL;
 const S=C.SOCIAL;
 $("#socials").innerHTML=[["YouTube",S.youtube],["Facebook",S.facebook],["TikTok",S.tiktok],["Instagram",S.instagram],["Discord",S.discord],["All links",S.links]]
   .filter(x=>x[1]).map(([n,u])=>`<a href="${u}" target="_blank" rel="noopener">${n}</a>`).join("")+(C.WHATSAPP?`<a href="${C.WHATSAPP}" target="_blank" rel="noopener">WhatsApp</a>`:"");
-// Auto-play: Editor video starts 2s after load, Mentor plays when it ends
+// Auto-play: Editor video starts 1s after load, Mentor plays when it ends
 const v1=$("#v1"),v2=$("#v2");let touched=false;
 const playV=v=>v.play().catch(()=>{v.muted=true;v.play().catch(()=>{});});
 [v1,v2].forEach(v=>{v.addEventListener("play",()=>{(v===v1?v2:v1).pause();});v.addEventListener("pointerdown",()=>touched=true);});
-setTimeout(()=>{if(!touched&&v1.paused&&v2.paused)playV(v1);},2000);
+setTimeout(()=>{if(!touched&&v1.paused&&v2.paused)playV(v1);},1000);
 v1.addEventListener("ended",()=>{v2.muted=v1.muted;v2.currentTime=0;playV(v2);});
 </script>
 </body>
