@@ -14,7 +14,7 @@
 </head>
 <body>
 <div id="loader"><span class="logo"></span></div>
-<script>/* loading screen only on the first visit */try{if(localStorage.getItem("fridot_seen"))document.getElementById("loader").remove();else localStorage.setItem("fridot_seen","1")}catch(e){}</script>
+<script>/* logo loading screen once per visit (not when coming back from other pages) */try{if(sessionStorage.getItem("fridot_seen"))document.getElementById("loader").remove();else sessionStorage.setItem("fridot_seen","1")}catch(e){}</script>
 <header class="nav"><div class="wrap">
   <a href="index.html" class="logo"></a>
   <nav>
@@ -161,7 +161,7 @@ function setupPlayer(v){
   q(".vp-vol").oninput=e=>{ v.volume=+e.target.value; v.muted=!v.volume; show(); };
   q(".vp-fs").onclick=()=>{ if(document.fullscreenElement) document.exitFullscreen(); else if(w.requestFullscreen) w.requestFullscreen(); else v.webkitEnterFullscreen?.(); };
   let awayT;
-  new IntersectionObserver(([en])=>{ clearTimeout(awayT); w.dataset.vis=en.intersectionRatio>=0.3?"1":"0";
+  new IntersectionObserver(([en])=>{ clearTimeout(awayT); w.dataset.vis=en.intersectionRatio>=0.3?"1":"0"; if(en.intersectionRatio>=0.3) w.dispatchEvent(new Event("vp-visible"));
     if(en.intersectionRatio<0.3) awayT=setTimeout(()=>{ if(!v.paused) v.pause(); },1500); },{threshold:[0,0.3,1]}).observe(w);
   sync();
 }
@@ -180,7 +180,11 @@ function soundHint(v){
 }
 const playV=v=>v.play().catch(()=>{ v.muted=true; v.play().then(()=>soundHint(v)).catch(()=>{}); });
 [v1,v2].forEach(v=>{v.addEventListener("play",()=>{(v===v1?v2:v1).pause();});v.closest(".vp").addEventListener("pointerdown",()=>touched=true);});
-document.addEventListener("fridot:ready",()=>setTimeout(()=>{if(!touched&&v1.paused&&v2.paused&&v1.closest(".vp").dataset.vis!=="0")playV(v1);},1000),{once:true});
+// Autoplay without a click: starts 1s after the page is ready; if the video is not on screen yet (phones), it starts as soon as it scrolls into view
+let autoPending=false;
+const tryAuto=()=>{ if(autoPending&&!touched&&v1.paused&&v2.paused&&v1.closest(".vp").dataset.vis==="1"){ autoPending=false; playV(v1); } };
+v1.closest(".vp").addEventListener("vp-visible",tryAuto);
+document.addEventListener("fridot:ready",()=>setTimeout(()=>{ autoPending=true; tryAuto(); },1000),{once:true});
 v1.addEventListener("ended",()=>{ const watching=v1.closest(".vp").dataset.vis==="1"; v2.muted=v1.muted; v2.currentTime=0; playV(v2); if(v2.muted) soundHint(v2);
   if(watching) v2.closest(".vp").scrollIntoView({behavior:"smooth",block:"center"}); });
 </script>
