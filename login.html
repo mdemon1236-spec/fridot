@@ -9,15 +9,10 @@
 <header class="nav"><div class="wrap"><a href="index.html" class="logo"></a><div class="actions"><a href="index.html">← Back to site</a></div></div></header>
 <div class="wrap"><div class="authbox">
   <h2 style="font-size:28px">Welcome to Fridot</h2>
-  <p class="muted" style="margin-bottom:22px">Log in or create your account.</p>
+  <p class="muted" style="margin-bottom:22px">Log in or create your account with Google.</p>
   <button class="btn gbtn" id="google">
     <svg width="18" height="18" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.6l6.7-6.7C35.6 2.5 30.2 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.8 6C12.4 13.5 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.5 5.8c4.4-4 7.1-10 7.1-17.5z"/><path fill="#FBBC05" d="M10.5 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.3.8-4.7l-7.8-6C1 16.6 0 20.2 0 24s1 7.4 2.7 10.7l7.8-6z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.5-5.8c-2.1 1.4-4.8 2.3-8.4 2.3-6.3 0-11.6-4-13.5-9.6l-7.8 6C6.6 42.6 14.6 48 24 48z"/></svg>
     Continue with Google</button>
-  <div class="or">or use your email</div>
-  <form id="f-email">
-    <div class="field"><label for="email">Email</label><input id="email" type="email" required placeholder="you@example.com" autocomplete="email"></div>
-    <button class="btn btn-lime" style="width:100%">Email me a login link</button>
-  </form>
   <p class="msg" id="msg"></p>
   <p class="muted" style="font-size:12px;margin-top:16px">By continuing you agree to our <a class="lime" href="policies.html">Terms</a> and <a class="lime" href="policies.html#privacy">Privacy Policy</a>.</p>
 </div></div>
@@ -35,14 +30,6 @@ $("#google").onclick=async()=>{
   const redirectTo=new URL(safeNext,location.href).href;
   const {error}=await sb.auth.signInWithOAuth({provider:"google",options:{redirectTo}});
   if(error) msg(error.message);
-};
-$("#f-email").onsubmit=async e=>{
-  e.preventDefault(); if(!sb) return;
-  const email=$("#email").value.trim();
-  const {error}=await sb.auth.signInWithOtp({email,options:{shouldCreateUser:true,emailRedirectTo:new URL(safeNext,location.href).href}});
-  if(error) return msg(error.message);
-  $("#f-email").classList.add("hidden"); $("#google").classList.add("hidden"); $(".or").classList.add("hidden");
-  msg("Done! Check your inbox (and spam) and click the login link we sent you.",true);
 };
 </script>
 </body>
