@@ -77,3 +77,36 @@ async function initChatPopup(){
   if (location.hash === "#chat") toggle(true);
 }
 document.addEventListener("DOMContentLoaded", () => initChatPopup());
+
+// Profile reminder: clients with a plan who have no real name or photo get asked again every 3 days
+async function profileNudge(){
+  if (!sb || $("#nudge")) return;
+  const s = await getSession(); if (!s) return;
+  const me = await getProfile(); if (!me || ["admin","owner"].includes(me.role)) return;
+  const needName = !me.full_name || me.full_name === me.email.split("@")[0], needPic = !me.avatar_url;
+  if (!needName && !needPic) return;
+  try { if (Date.now() < +(localStorage.getItem("fridot_nudge") || 0)) return; } catch(e) {}
+  const { count } = await sb.from("subscriptions").select("id",{ count:"exact", head:true }); if (!count) return;
+  const snooze = () => { try { localStorage.setItem("fridot_nudge", Date.now() + 3*864e5); } catch(e) {} };
+  document.body.insertAdjacentHTML("beforeend",`<div class="modal-bg" id="nudge"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="ng-t">
+    <h3 id="ng-t">${icon("shield",20)} Complete your profile</h3>
+    <p class="muted">Please add your name and a profile photo so we know who we're working with.</p>
+    <div class="ng-av"><span id="ng-av">${avatarHTML(me,72)}</span><label class="btn btn-dark btn-sm">${needPic?"Upload photo":"Change photo"}<input type="file" id="ng-file" accept="image/*" hidden></label></div>
+    <div class="field"><label for="ng-name">Your name</label><input id="ng-name" value="${esc(needName?"":me.full_name)}" placeholder="Your full name or channel name" maxlength="60"></div>
+    <p class="msg" id="ng-msg"></p>
+    <div class="row"><button class="btn btn-lime" id="ng-save">Save</button><button class="btn btn-dark" id="ng-later">Remind me later</button></div></div></div>`);
+  let pic = me.avatar_url; const err = t => Object.assign($("#ng-msg"),{ textContent:t, className:"msg err" });
+  $("#ng-file").onchange = async e => {
+    const f = e.target.files[0]; if (!f) return; if (f.size > 2*1024*1024) return err("Choose an image under 2 MB.");
+    const path = `${me.id}/avatar-${Date.now()}.${(f.name.split(".").pop()||"jpg").toLowerCase()}`;
+    const up = await sb.storage.from("avatars").upload(path,f,{ upsert:true }); if (up.error) return err(up.error.message);
+    pic = sb.storage.from("avatars").getPublicUrl(path).data.publicUrl; $("#ng-av").innerHTML = avatarHTML({ ...me, avatar_url:pic },72);
+  };
+  $("#ng-later").onclick = () => { snooze(); $("#nudge").remove(); };
+  $("#ng-save").onclick = async () => {
+    const name = $("#ng-name").value.trim(); if (!name) return err("Enter your name.");
+    const { error } = await sb.from("profiles").update({ full_name:name, avatar_url:pic }).eq("id",me.id); if (error) return err(error.message);
+    if (!pic) snooze(); $("#nudge").remove(); if ($("#hello")) location.reload();
+  };
+}
+document.addEventListener("DOMContentLoaded", () => profileNudge());

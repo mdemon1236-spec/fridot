@@ -4,10 +4,9 @@
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Admin — Fridot</title>
-<link rel="stylesheet" href="assets/css/style.css?v=7">
+<link rel="stylesheet" href="assets/css/style.css?v=11">
 </head>
 <body>
-<div id="loader"><span class="logo"></span></div>
 <header class="nav"><div class="wrap"><a href="index.html" class="logo"></a>
   <div class="actions"><a href="dashboard.html">My dashboard</a><button class="btn btn-dark btn-sm" onclick="logout()">Log out</button></div>
 </div></header>
@@ -17,7 +16,7 @@
 
   <div id="t-subs" class="panel">
     <div style="display:flex;gap:10px;align-items:center;margin-bottom:12px;flex-wrap:wrap"><h3 style="margin:0;flex:1">Plans</h3>
-      <select id="sf" style="width:auto"><option value="">All</option><option value="pending_payment">Pending payment</option><option value="active">Active</option><option value="cancelled">Cancelled</option></select></div>
+      <select id="sf" style="width:auto"><option value="">All</option><option value="pending_payment">Pending payment</option><option value="active">Active</option><option value="cancelled">Cancelled</option><option value="expired">Expired</option></select></div>
     <div class="tbl" id="subs"></div>
   </div>
   <div id="t-orders" class="panel hidden">
@@ -50,9 +49,9 @@
   <p class="msg" id="msg"></p>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="assets/js/config.js?v=7"></script>
-<script src="assets/js/app.js?v=7"></script>
-<script src="assets/js/chat.js?v=7"></script>
+<script src="assets/js/config.js?v=11"></script>
+<script src="assets/js/app.js?v=11"></script>
+<script src="assets/js/chat.js?v=11"></script>
 <script>
 let me;
 const say=(t,ok)=>Object.assign($("#msg"),{textContent:t,className:"msg "+(ok?"ok":"err")});
@@ -81,7 +80,7 @@ async function loadSubs(){
   $("#subs").innerHTML=`<table><tr><th>Client</th><th>Plan</th><th>Status</th><th>Minutes used / total</th><th>Renews</th><th></th></tr>${data.map(s=>`<tr data-id="${s.id}">
     <td><b>${esc(s.profiles?.full_name||"")}</b><br><span class="muted" style="font-size:12px">${esc(s.profiles?.email)}</span></td>
     <td>${esc(planName(s.plan))}<br><span class="muted" style="font-size:12px">${label(s.billing)} · $${s.price}</span></td>
-    <td><select class="s-status" style="width:auto">${["pending_payment","active","cancelled"].map(v=>`<option value="${v}" ${v===s.status?"selected":""}>${label(v)}</option>`).join("")}</select></td>
+    <td><select class="s-status" style="width:auto">${["pending_payment","active","cancelled","expired"].map(v=>`<option value="${v}" ${v===s.status?"selected":""}>${label(v)}</option>`).join("")}</select></td>
     <td style="white-space:nowrap"><input class="s-used" type="number" min="0" step="1" value="${s.minutes_used}" style="width:76px"> / <input class="s-total" type="number" min="0" step="1" value="${s.minutes_total}" style="width:76px"></td>
     <td><input class="s-end" type="date" value="${s.period_end||""}" style="width:150px"></td>
     <td><button class="btn btn-lime btn-sm s-save">Save</button></td></tr>`).join("")}</table>`;
@@ -110,10 +109,7 @@ async function loadOrders(){
     const tr=b.closest("tr"),id=tr.dataset.id,old=data.find(x=>x.id===id),status=$(".o-status",tr).value;
     const {error}=await sb.from("orders").update({status,revisions_used:+$(".o-rev",tr).value,delivery_link:$(".o-link",tr).value.trim()||null,updated_at:new Date().toISOString()}).eq("id",id);
     if(error) return say(error.message);
-    if(status==="completed"&&old.status!=="completed"){
-      const r=await sb.functions.invoke("notify",{body:{order_id:id}});
-      say(r.error?"Saved, but the email didn't send (check the notify function setup).":"Saved and the client was emailed.",!r.error);
-    } else say("Saved",true);
+    say(status==="completed"&&old.status!=="completed"?"Saved. The client gets a \"video ready\" email.":"Saved",true);
     loadOrders();
   });
 }
@@ -141,9 +137,9 @@ $$("#chat-tabs button").forEach(b=>b.onclick=()=>{ chatView=b.dataset.v; $$("#ch
 async function loadThreads(){
   const [{data,error},{data:act}]=await Promise.all([
     sb.from("messages").select("user_id,body,urgent,created_at,profiles(email,full_name,avatar_url,blocked)").order("created_at",{ascending:false}).limit(500),
-    sb.from("subscriptions").select("user_id").eq("status","active")]);
+    sb.from("subscriptions").select("user_id,status").order("created_at",{ascending:false})]);
   if(error) return say(error.message);
-  const actSet=new Set((act||[]).map(x=>x.user_id)), seen=new Map();
+  const actSet=new Set((act||[]).filter(x=>x.status==="active").map(x=>x.user_id)), seen=new Map();
   (data||[]).forEach(m=>{ if(!seen.has(m.user_id)) seen.set(m.user_id,m); });
   const cat=m=>m.profiles?.blocked?"blocked":actSet.has(m.user_id)?"chat":"pay", counts={pay:0,chat:0,blocked:0};
   seen.forEach(m=>counts[cat(m)]++);
@@ -152,10 +148,17 @@ async function loadThreads(){
   $("#threads").innerHTML=list.length?list.map(m=>`<div class="thread ${m.user_id===openThread?"on":""}" data-u="${m.user_id}">${avatarHTML(m.profiles,36)}<div><b>${esc(m.profiles?.full_name||m.profiles?.email||"User")}</b>${m.urgent?' <span class="u-tag">URGENT</span>':""}<div class="t-last">${esc(m.body)}</div></div></div>`).join(""):'<p class="muted">Nothing here.</p>';
   $$("#threads .thread").forEach(t=>t.onclick=()=>openChat(t.dataset.u,seen.get(t.dataset.u).profiles));
 }
-function openChat(u,p){
+async function openChat(u,p){
   openThread=u; $$("#threads .thread").forEach(x=>x.classList.toggle("on",x.dataset.u===u));
   const blocked=!!p?.blocked;
-  mountChat($("#achat"),u,me,"Chat with "+(p?.full_name||p?.email||"user"),{admin:true,headExtra:`<button class="btn btn-dark btn-sm" id="blk">${blocked?"Unblock":icon("ban",14)+" Block"}</button>`});
+  // Client details, so you always know who you are talking to and what they ordered
+  const {data:subs}=await sb.from("subscriptions").select("*").eq("user_id",u).order("created_at",{ascending:false});
+  const sub=(subs||[])[0];
+  const when=d=>new Date(d).toLocaleString("en-US",{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
+  const note=`<div class="cl-info">${avatarHTML(p,40)}<div><b>${esc(p?.full_name||"No name")}</b><div class="muted">${esc(p?.email||"")}</div></div></div>`+
+    (sub?`<div class="cl-order"><span>${icon("card",13)} ${esc(sub.plan==="mentor"?C.MENTOR.name:(C.PLANS[sub.plan]?.name||sub.plan))} · ${label(sub.billing)} · <b>$${sub.price}</b>${sub.billing==="yearly"?` /mo ($${sub.price*12} total)`:""}</span><span>Order #${sub.id.slice(0,8).toUpperCase()}</span><span>${icon("clock",13)} Requested ${when(sub.created_at)}</span><span class="pill ${sub.status}">${label(sub.status)}</span></div>`:"")+
+    ((subs||[]).length>1?`<div class="muted">${subs.length} orders in total</div>`:"");
+  mountChat($("#achat"),u,me,"Chat with "+(p?.full_name||p?.email||"user"),{admin:true,note,headExtra:`<button class="btn btn-dark btn-sm" id="blk">${blocked?"Unblock":icon("ban",14)+" Block"}</button>`});
   $("#blk").onclick=async()=>{
     const {error}=await sb.from("profiles").update({blocked:!blocked}).eq("id",u);
     if(error) return say(error.message);

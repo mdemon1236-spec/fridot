@@ -226,3 +226,100 @@ drop policy if exists "messages send" on public.messages;
 create policy "messages send" on public.messages for insert with check (
   sender_id = auth.uid() and (is_admin() or (user_id = auth.uid() and auto = false and can_chat(auth.uid()))));
 alter publication supabase_realtime add table public.subscriptions;
+
+-- Renewal reminders: daily at 10 AM Bangladesh time. Emails at 10, 8, 6, 4, 3, 2, 1 and 0 days before the plan ends.
+-- Emails need a Resend API key saved in Supabase Vault as 'resend_api_key' (and optionally 'mail_from').
+create extension if not exists pg_net;
+create extension if not exists pg_cron;
+alter table public.subscriptions drop constraint if exists subscriptions_status_check;
+alter table public.subscriptions add constraint subscriptions_status_check check (status in ('pending_payment','active','cancelled','expired'));
+create table if not exists public.reminder_log (
+  sub_id uuid references public.subscriptions(id) on delete cascade, days_left int, sent_at timestamptz default now(),
+  primary key (sub_id, days_left));
+alter table public.reminder_log enable row level security;
+create or replace function public.send_renewal_reminders() returns int language plpgsql security definer set search_path = public as $$
+declare r record; k text; f text; n int := 0; site text := 'https://mdemon1236-spec.github.io/fridot/';
+begin
+  update subscriptions set status = 'expired' where status = 'active' and period_end < current_date;
+  select decrypted_secret into k from vault.decrypted_secrets where name = 'resend_api_key' limit 1;
+  if k is null then return 0; end if;
+  select decrypted_secret into f from vault.decrypted_secrets where name = 'mail_from' limit 1;
+  for r in select s.id, s.plan, s.billing, s.period_end, p.email, p.full_name, (s.period_end - current_date) as dl
+      from subscriptions s join profiles p on p.id = s.user_id
+      where s.status = 'active' and s.plan <> 'mentor' and s.period_end is not null
+        and (s.period_end - current_date) in (10, 8, 6, 4, 3, 2, 1, 0)
+        and not exists (select 1 from reminder_log l where l.sub_id = s.id and l.days_left = (s.period_end - current_date))
+  loop
+    perform net.http_post(
+      url := 'https://api.resend.com/emails',
+      headers := jsonb_build_object('Authorization', 'Bearer ' || k, 'Content-Type', 'application/json'),
+      body := jsonb_build_object(
+        'from', coalesce(f, 'Fridot <onboarding@resend.dev>'), 'to', jsonb_build_array(r.email), 'reply_to', 'mdemon1236@gmail.com',
+        'subject', case when r.dl = 0 then 'Your Fridot plan renews today' else 'Renew your Fridot plan: ' || r.dl || ' days left' end,
+        'html', format('<div style="font-family:Arial,sans-serif;background:#0B0A12;color:#F2F1FA;padding:32px;border-radius:16px"><h2 style="margin:0 0 12px"><span style="color:#C4F000">F</span>ridot<span style="color:#7C5CFF">.</span></h2><p>Hi %s,</p><p>%s</p><p>Renew your subscription so your service isn''t interrupted.</p><p><a href="%s" style="background:#C4F000;color:#0B0A12;padding:12px 22px;border-radius:999px;text-decoration:none;font-weight:bold;display:inline-block">Renew subscription</a></p><p style="color:#8E8AA6">Questions? Just reply to this email.<br>Fridot by Don Bhai</p></div>',
+          coalesce(r.full_name, 'there'),
+          case when r.dl = 0 then 'Your ' || initcap(r.plan) || ' plan renews today.' else 'Your ' || initcap(r.plan) || ' plan renews on ' || to_char(r.period_end, 'Mon DD, YYYY') || ' (' || r.dl || ' days left).' end,
+          site || 'dashboard.html?plan=' || r.plan || '&billing=' || r.billing)));
+    insert into reminder_log (sub_id, days_left) values (r.id, r.dl);
+    n := n + 1;
+  end loop;
+  return n;
+end $$;
+revoke execute on function public.send_renewal_reminders() from public, anon, authenticated;
+select cron.unschedule('fridot-renewal-reminders') where exists (select 1 from cron.job where jobname = 'fridot-renewal-reminders');
+select cron.schedule('fridot-renewal-reminders', '0 4 * * *', 'select public.send_renewal_reminders()');
+
+-- Email through Brevo (free, 300/day). Needs a Vault secret named 'brevo_api_key'.
+create or replace function public.send_mail(to_email text, subject text, html text) returns void language plpgsql security definer set search_path = public as $$
+declare k text;
+begin
+  select decrypted_secret into k from vault.decrypted_secrets where name = 'brevo_api_key' limit 1;
+  if k is null or to_email is null then return; end if;
+  perform net.http_post(url := 'https://api.brevo.com/v3/smtp/email',
+    headers := jsonb_build_object('api-key', k, 'Content-Type', 'application/json', 'accept', 'application/json'),
+    body := jsonb_build_object('sender', jsonb_build_object('name', 'Fridot', 'email', 'mdemon1236@gmail.com'),
+      'to', jsonb_build_array(jsonb_build_object('email', to_email)), 'replyTo', jsonb_build_object('email', 'mdemon1236@gmail.com'),
+      'subject', subject, 'htmlContent', html));
+end $$;
+revoke execute on function public.send_mail(text, text, text) from public, anon, authenticated;
+create or replace function public.mail_html(inner_html text, btn_text text, btn_url text) returns text language sql immutable as $$
+  select '<div style="font-family:Arial,sans-serif;background:#0B0A12;color:#F2F1FA;padding:32px;border-radius:16px"><h2 style="margin:0 0 12px"><span style="color:#C4F000">F</span>ridot<span style="color:#7C5CFF">.</span></h2>'
+    || inner_html || '<p><a href="' || btn_url || '" style="background:#C4F000;color:#0B0A12;padding:12px 22px;border-radius:999px;text-decoration:none;font-weight:bold;display:inline-block">' || btn_text
+    || '</a></p><p style="color:#8E8AA6">Questions? Just reply to this email.<br>Fridot by Don Bhai</p></div>' $$;
+create or replace function public.send_renewal_reminders() returns int language plpgsql security definer set search_path = public as $$
+declare r record; n int := 0; site text := 'https://mdemon1236-spec.github.io/fridot/';
+begin
+  update subscriptions set status = 'expired' where status = 'active' and period_end < current_date;
+  if not exists (select 1 from vault.decrypted_secrets where name = 'brevo_api_key') then return 0; end if;
+  for r in select s.id, s.plan, s.billing, s.period_end, p.email, p.full_name, (s.period_end - current_date) as dl
+      from subscriptions s join profiles p on p.id = s.user_id
+      where s.status = 'active' and s.plan <> 'mentor' and s.period_end is not null
+        and (s.period_end - current_date) in (10, 8, 6, 4, 3, 2, 1, 0)
+        and not exists (select 1 from reminder_log l where l.sub_id = s.id and l.days_left = (s.period_end - current_date))
+  loop
+    perform send_mail(r.email,
+      case when r.dl = 0 then 'Your Fridot plan renews today' else 'Renew your Fridot plan: ' || r.dl || ' days left' end,
+      mail_html(format('<p>Hi %s,</p><p>%s</p><p>Renew your subscription so your service isn''t interrupted.</p>', coalesce(r.full_name, 'there'),
+        case when r.dl = 0 then 'Your ' || initcap(r.plan) || ' plan renews today.'
+             else 'Your ' || initcap(r.plan) || ' plan renews on ' || to_char(r.period_end, 'Mon DD, YYYY') || ' (' || r.dl || ' days left).' end),
+        'Renew subscription', site || 'dashboard.html?plan=' || r.plan || '&billing=' || r.billing));
+    insert into reminder_log (sub_id, days_left) values (r.id, r.dl);
+    n := n + 1;
+  end loop;
+  return n;
+end $$;
+revoke execute on function public.send_renewal_reminders() from public, anon, authenticated;
+create or replace function public.on_order_done() returns trigger language plpgsql security definer set search_path = public as $$
+declare p record; t text := replace(replace(new.title, '<', '&lt;'), '>', '&gt;');
+begin
+  if new.status = 'completed' and old.status is distinct from 'completed' then
+    select email, full_name into p from profiles where id = new.user_id;
+    perform send_mail(p.email, 'Your video "' || new.title || '" is ready',
+      mail_html(format('<p>Hi %s,</p><p>Your video <b>%s</b> is ready.</p><p>You have 2 free revisions. Reply here or use the chat on our site if you want changes.</p>', coalesce(p.full_name, 'there'), t),
+        case when new.delivery_link is not null then 'Download your video' else 'Open your dashboard' end,
+        coalesce(new.delivery_link, 'https://mdemon1236-spec.github.io/fridot/dashboard.html')));
+  end if;
+  return new;
+end $$;
+drop trigger if exists order_done on public.orders;
+create trigger order_done after update on public.orders for each row execute function public.on_order_done();

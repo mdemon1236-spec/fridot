@@ -3,10 +3,9 @@
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Log in — Fridot</title>
-<link rel="stylesheet" href="assets/css/style.css?v=7">
+<link rel="stylesheet" href="assets/css/style.css?v=11">
 </head>
 <body>
-<div id="loader"><span class="logo"></span></div>
 <header class="nav"><div class="wrap"><a href="index.html" class="logo"></a><div class="actions"><a href="index.html">← Back to site</a></div></div></header>
 <div class="wrap"><div class="authbox">
   <h2 style="font-size:28px">Welcome to Fridot</h2>
@@ -23,8 +22,8 @@
   <p class="muted" style="font-size:12px;margin-top:16px">By continuing you agree to our <a class="lime" href="policies.html">Terms</a> and <a class="lime" href="policies.html#privacy">Privacy Policy</a>.</p>
 </div></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="assets/js/config.js?v=7"></script>
-<script src="assets/js/app.js?v=7"></script>
+<script src="assets/js/config.js?v=11"></script>
+<script src="assets/js/app.js?v=11"></script>
 <script>
 const next=new URLSearchParams(location.search).get("next")||"dashboard.html";
 const safeNext=/^[\w\-.]+\.html(\?[\w=&%\-.]*)?$/.test(next)?next:"dashboard.html";

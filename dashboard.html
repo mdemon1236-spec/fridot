@@ -3,10 +3,9 @@
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Dashboard — Fridot</title>
-<link rel="stylesheet" href="assets/css/style.css?v=7">
+<link rel="stylesheet" href="assets/css/style.css?v=11">
 </head>
 <body>
-<div id="loader"><span class="logo"></span></div>
 <header class="nav"><div class="wrap"><a href="index.html" class="logo"></a>
   <div class="actions"><a href="admin.html" id="adminlink" class="hidden lime">Admin</a><a href="#" data-chat-link class="hidden"><span data-icon="chat" data-size="16"></span> Chat</a><a href="index.html#pricing" class="hide-m">Plans</a><button class="btn btn-dark btn-sm" onclick="logout()">Log out</button></div>
 </div></header>
@@ -46,9 +45,9 @@
 
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="assets/js/config.js?v=7"></script>
-<script src="assets/js/app.js?v=7"></script>
-<script src="assets/js/chat.js?v=7"></script>
+<script src="assets/js/config.js?v=11"></script>
+<script src="assets/js/app.js?v=11"></script>
+<script src="assets/js/chat.js?v=11"></script>
 <script>
 let me,session,subs=[];
 const q=new URLSearchParams(location.search);
@@ -99,12 +98,15 @@ async function loadSubs(){
   subs=data||[];
   $("#subs").innerHTML=subs.length?subs.map(s=>{
     const pct=s.minutes_total?Math.min(100,Math.round(s.minutes_used/s.minutes_total*100)):0;
+    const dl=s.period_end?Math.ceil((new Date(s.period_end+"T23:59:59")-Date.now())/864e5):null, renewUrl=`dashboard.html?plan=${s.plan}&billing=${s.billing}`;
+    const renew=s.plan==="mentor"?"":s.status==="expired"?`<div class="renew bad">${icon("alert",16)} Your plan has ended. Renew it to keep working with us. <a class="btn btn-lime btn-sm" href="${renewUrl}">Renew now</a></div>`
+      :(s.status==="active"&&dl!==null&&dl<=10)?`<div class="renew">${icon("clock",16)} ${dl<=0?"Your plan renews today.":`Your plan renews in ${dl} day${dl===1?"":"s"}.`} Renew your subscription so your service isn't interrupted. <a class="btn btn-lime btn-sm" href="${renewUrl}">Renew now</a></div>`:"";
     const name=s.plan==="mentor"?C.MENTOR.name:(C.PLANS[s.plan]?.name||s.plan);
     return `<div style="padding:14px 0;border-bottom:1px solid var(--line)">
       <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><b>${esc(name)} <span class="muted" style="font-weight:400">· ${label(s.billing)} · $${s.price}</span></b><span class="pill ${s.status}">${label(s.status)}</span></div>
       ${s.plan==="mentor"?`<div class="muted" style="font-size:14px;margin-top:6px">${s.status==="active"?(C.CALENDLY?`<a class="lime" href="${C.CALENDLY}" target="_blank" rel="noopener">Pick your session time →</a>`:"We'll email you to schedule your session."):"Waiting for payment confirmation."}</div>`:
       `<div class="bar"><i style="width:${pct}%"></i></div>
-      <div class="muted" style="font-size:14px">${s.minutes_used} of ${s.minutes_total} min used · <span class="lime">${Math.max(0,s.minutes_total-s.minutes_used)} min left</span>${s.period_end?` · renews ${fmtDate(s.period_end)}`:""}</div>`}
+      <div class="muted" style="font-size:14px">${s.minutes_used} of ${s.minutes_total} min used · <span class="lime">${Math.max(0,s.minutes_total-s.minutes_used)} min left</span>${s.period_end?` · renews ${fmtDate(s.period_end)}`:""}</div>`}${renew}
       ${s.status==="pending_payment"?`<div class="muted" style="font-size:13px;margin-top:6px"><a class="btn btn-lime btn-sm" href="pay.html?sub=${s.id}">${icon("card",14)} Open payment chat</a></div>`:""}
     </div>`;}).join(""):`<p class="muted">No plan yet. <a class="lime" href="index.html#pricing">See plans →</a></p>`;
   const act=subs.filter(s=>s.status==="active"&&s.plan!=="mentor");

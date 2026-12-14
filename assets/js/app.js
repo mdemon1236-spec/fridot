@@ -43,11 +43,11 @@ function renderLogos(){
     requestAnimationFrame(()=>l.classList.add("play"));
   });
 }
-// Loading screen: shows the logo animation, then fades out (at least 1.4s so the animation finishes)
+// Loading screen (home page, first visit only): shows the logo animation, then fades out (at least 1.4s so the animation finishes)
 let loaderDone=false;
 function hideLoader(){
   if(loaderDone) return; loaderDone=true;
-  const l=$("#loader"), wait=Math.max(0,1400-(performance.now()-LOAD_T0));
+  const l=$("#loader"), wait=l?Math.max(0,1400-(performance.now()-LOAD_T0)):0;
   setTimeout(()=>{ if(l){ l.classList.add("done"); setTimeout(()=>l.remove(),450); } document.dispatchEvent(new Event("fridot:ready")); },wait);
 }
 window.addEventListener("load",hideLoader); setTimeout(hideLoader,4000);

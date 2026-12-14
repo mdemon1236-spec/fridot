@@ -170,3 +170,14 @@ th{color:var(--muted);font-weight:500;font-size:13px}
 hr{border:0;border-top:1px solid var(--line);margin:24px 0}
 .vp-bar button{display:grid;place-items:center}.vp-big{display:grid;place-items:center;padding-left:0}
 .tabs button .ic{vertical-align:-2px}
+
+.cl-info{display:flex;align-items:center;gap:10px;margin-bottom:8px}.cl-info b{color:var(--text)}
+.cl-order{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;margin-bottom:4px}.cl-order span{display:inline-flex;align-items:center;gap:4px}
+.modal-bg{position:fixed;inset:0;z-index:150;background:rgba(5,4,10,.72);display:grid;place-items:center;padding:16px}
+.modal{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:26px;width:min(420px,100%);display:flex;flex-direction:column;gap:12px}
+.modal h3{display:flex;align-items:center;gap:8px}.modal h3 .ic{color:var(--lime)}
+.modal .row{display:flex;gap:10px;flex-wrap:wrap}.modal .field{margin:0}
+.ng-av{display:flex;align-items:center;gap:14px}
+.renew{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:10px;padding:10px 14px;border-radius:12px;background:#3a2a08;color:var(--amber);font-size:14px}
+.renew.bad{background:#3a1010;color:var(--red)}.renew .btn{margin-left:auto}
+.pill.expired{background:#3a1010;color:var(--red)}
