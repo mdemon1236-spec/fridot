@@ -323,3 +323,18 @@ begin
 end $$;
 drop trigger if exists order_done on public.orders;
 create trigger order_done after update on public.orders for each row execute function public.on_order_done();
+
+-- Payment message shows the full amount to pay (yearly = 12 months) and the Binance Order ID wording
+create or replace function public.on_sub_created() returns trigger language plpgsql security definer set search_path = public as $$
+declare msg text; oid uuid := owner_id(); amt text;
+begin
+  select value->>'text' into msg from settings where key = 'payment_message';
+  amt := case when new.billing = 'yearly' then '$' || (new.price * 12)::text || ' total for the year ($' || new.price::text || '/mo x 12)'
+              when new.billing = 'monthly' then '$' || new.price::text || ' per month' else '$' || new.price::text end;
+  if new.status = 'pending_payment' and coalesce(msg,'') <> '' and oid is not null then
+    insert into messages (user_id, sender_id, body, auto) values (new.user_id, oid,
+      replace(replace(replace(msg, '{plan}', initcap(new.plan)), '{amount}', amt), '{billing}', replace(new.billing, '_', ' ')), true);
+  end if;
+  return new;
+end $$;
+update public.auto_replies set reply = 'Great! We will share our Binance Pay ID here shortly. After you pay, send your Binance Pay Order ID in this chat so we can confirm your payment.' where keyword = 'binance';

@@ -183,3 +183,8 @@ hr{border:0;border-top:1px solid var(--line);margin:24px 0}
 .pill.expired{background:#3a1010;color:var(--red)}
 .vp-snd{position:absolute;top:10px;left:10px;z-index:2;display:inline-flex;align-items:center;gap:6px;padding:7px 13px;border-radius:999px;border:0;background:var(--lime);color:#0B0A12;font:700 13px 'Archivo',sans-serif;cursor:pointer;animation:sndp 1.6s ease-in-out infinite}
 @keyframes sndp{50%{transform:scale(1.06)}}
+.hl{color:var(--lime);font-weight:800}
+.total-box{margin-top:12px;padding:14px 16px;border-radius:14px;background:#1b2408;border:1px solid #3d5410}
+.total-box .tb-l{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+.total-box .price{font-size:42px;font-weight:800;color:var(--lime);line-height:1.1;margin:4px 0}
+.total-box #pmeta{font-size:14px;color:#c9c6dc}

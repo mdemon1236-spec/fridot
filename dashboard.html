@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Dashboard — Fridot</title>
-<link rel="stylesheet" href="assets/css/style.css?v=11">
+<link rel="stylesheet" href="assets/css/style.css?v=13">
 </head>
 <body>
 <header class="nav"><div class="wrap"><a href="index.html" class="logo"></a>
@@ -45,9 +45,9 @@
 
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="assets/js/config.js?v=11"></script>
-<script src="assets/js/app.js?v=11"></script>
-<script src="assets/js/chat.js?v=11"></script>
+<script src="assets/js/config.js?v=13"></script>
+<script src="assets/js/app.js?v=13"></script>
+<script src="assets/js/chat.js?v=13"></script>
 <script>
 let me,session,subs=[];
 const q=new URLSearchParams(location.search);
@@ -56,7 +56,7 @@ function planInfo(plan,billing){
   if(plan==="mentor") return {name:C.MENTOR.name,price:C.MENTOR.price,minutes:C.MENTOR.minutes,unit:"one-time"};
   const p=C.PLANS[plan]; if(!p) return null;
   const b=billing==="yearly"?"yearly":"monthly";
-  return {name:p.name,price:p[b],minutes:p.minutes,unit:b==="yearly"?`/mo, billed $${p[b]*12} yearly`:"/mo"};
+  return {name:p.name,price:p[b],minutes:p.minutes,unit:b==="yearly"?`/mo · <b class="hl">total $${p[b]*12} for the year</b>`:"/mo"};
 }
 
 async function load(){
@@ -103,7 +103,7 @@ async function loadSubs(){
       :(s.status==="active"&&dl!==null&&dl<=10)?`<div class="renew">${icon("clock",16)} ${dl<=0?"Your plan renews today.":`Your plan renews in ${dl} day${dl===1?"":"s"}.`} Renew your subscription so your service isn't interrupted. <a class="btn btn-lime btn-sm" href="${renewUrl}">Renew now</a></div>`:"";
     const name=s.plan==="mentor"?C.MENTOR.name:(C.PLANS[s.plan]?.name||s.plan);
     return `<div style="padding:14px 0;border-bottom:1px solid var(--line)">
-      <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><b>${esc(name)} <span class="muted" style="font-weight:400">· ${label(s.billing)} · $${s.price}</span></b><span class="pill ${s.status}">${label(s.status)}</span></div>
+      <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><b>${esc(name)} <span class="muted" style="font-weight:400">· ${label(s.billing)} · <b class="hl">${s.billing==="yearly"?`$${s.price*12}/year ($${s.price}/mo)`:`$${s.price}`}</b></span></b><span class="pill ${s.status}">${label(s.status)}</span></div>
       ${s.plan==="mentor"?`<div class="muted" style="font-size:14px;margin-top:6px">${s.status==="active"?(C.CALENDLY?`<a class="lime" href="${C.CALENDLY}" target="_blank" rel="noopener">Pick your session time →</a>`:"We'll email you to schedule your session."):"Waiting for payment confirmation."}</div>`:
       `<div class="bar"><i style="width:${pct}%"></i></div>
       <div class="muted" style="font-size:14px">${s.minutes_used} of ${s.minutes_total} min used · <span class="lime">${Math.max(0,s.minutes_total-s.minutes_used)} min left</span>${s.period_end?` · renews ${fmtDate(s.period_end)}`:""}</div>`}${renew}

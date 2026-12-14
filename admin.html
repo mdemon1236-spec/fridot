@@ -4,7 +4,7 @@
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Admin — Fridot</title>
-<link rel="stylesheet" href="assets/css/style.css?v=11">
+<link rel="stylesheet" href="assets/css/style.css?v=13">
 </head>
 <body>
 <header class="nav"><div class="wrap"><a href="index.html" class="logo"></a>
@@ -49,9 +49,9 @@
   <p class="msg" id="msg"></p>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="assets/js/config.js?v=11"></script>
-<script src="assets/js/app.js?v=11"></script>
-<script src="assets/js/chat.js?v=11"></script>
+<script src="assets/js/config.js?v=13"></script>
+<script src="assets/js/app.js?v=13"></script>
+<script src="assets/js/chat.js?v=13"></script>
 <script>
 let me;
 const say=(t,ok)=>Object.assign($("#msg"),{textContent:t,className:"msg "+(ok?"ok":"err")});
@@ -79,7 +79,7 @@ async function loadSubs(){
   const {data,error}=await qy; if(error) return say(error.message);
   $("#subs").innerHTML=`<table><tr><th>Client</th><th>Plan</th><th>Status</th><th>Minutes used / total</th><th>Renews</th><th></th></tr>${data.map(s=>`<tr data-id="${s.id}">
     <td><b>${esc(s.profiles?.full_name||"")}</b><br><span class="muted" style="font-size:12px">${esc(s.profiles?.email)}</span></td>
-    <td>${esc(planName(s.plan))}<br><span class="muted" style="font-size:12px">${label(s.billing)} · $${s.price}</span></td>
+    <td>${esc(planName(s.plan))}<br><span class="muted" style="font-size:12px">${label(s.billing)} · <b class="hl">${s.billing==="yearly"?`$${s.price*12}/yr`:`$${s.price}`}</b></span></td>
     <td><select class="s-status" style="width:auto">${["pending_payment","active","cancelled","expired"].map(v=>`<option value="${v}" ${v===s.status?"selected":""}>${label(v)}</option>`).join("")}</select></td>
     <td style="white-space:nowrap"><input class="s-used" type="number" min="0" step="1" value="${s.minutes_used}" style="width:76px"> / <input class="s-total" type="number" min="0" step="1" value="${s.minutes_total}" style="width:76px"></td>
     <td><input class="s-end" type="date" value="${s.period_end||""}" style="width:150px"></td>

@@ -1,6 +1,8 @@
 // Fridot chat: Messenger-style popup for clients, the payment page chat, and admin thread view (Supabase realtime)
 const EMOJIS = ["😀","😂","😍","🔥","👍","🙏","🎬","🎮","💯","❤️","😎","🤝","🎉","😢","👀","✅"]; // message content only (picker)
-function linkify(t){ return esc(t).replace(/(https?:\/\/[^\s<]+)/g,'<a href="$1" target="_blank" rel="noopener" class="lime">$1</a>').replace(/\n/g,"<br>"); }
+function linkify(t){ return esc(t).replace(/(https?:\/\/[^\s<]+)/g,'<a href="$1" target="_blank" rel="noopener" class="lime">$1</a>')
+  .replace(/(\$\d+(?:[.,]\d+)*(?:\s?\/\s?(?:mo|month|yr|year))?)/g,'<b class="hl">$1</b>')
+  .replace(/\b((?:Standard|Pro|Max|Mentor)(?: plan)?)\b/g,'<b class="hl">$1</b>').replace(/\n/g,"<br>"); }
 function bdHoursLocal(){
   const f = h => { const d = new Date(); d.setUTCHours(h - 6, 0, 0, 0); return d.toLocaleTimeString([], { hour:"numeric", minute:"2-digit" }); };
   return `${f(C.WORK_HOURS_BD.start)}–${f(C.WORK_HOURS_BD.end)}`;

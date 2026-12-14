@@ -4,7 +4,7 @@
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Payment — Fridot</title>
-<link rel="stylesheet" href="assets/css/style.css?v=11">
+<link rel="stylesheet" href="assets/css/style.css?v=13">
 </head>
 <body data-no-popup="1">
 <header class="nav"><div class="wrap"><a href="index.html" class="logo"></a>
@@ -17,8 +17,7 @@
       <div class="panel">
         <div class="muted" style="font-size:13px">Order <span id="oid"></span></div>
         <h3 id="pname" style="margin:6px 0 2px"></h3>
-        <div class="price" id="pamount" style="font-size:38px;font-weight:800"></div>
-        <div class="muted" id="pmeta" style="font-size:14px"></div>
+        <div class="total-box"><div class="tb-l">Total to pay</div><div class="price" id="pamount"></div><div id="pmeta"></div></div>
         <div class="timer" id="ptimer"></div>
       </div>
       <div class="panel">
@@ -35,9 +34,9 @@
   </div>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="assets/js/config.js?v=11"></script>
-<script src="assets/js/app.js?v=11"></script>
-<script src="assets/js/chat.js?v=11"></script>
+<script src="assets/js/config.js?v=13"></script>
+<script src="assets/js/app.js?v=13"></script>
+<script src="assets/js/chat.js?v=13"></script>
 <script>
 // Binance-P2P-style payment room: order summary + payment methods + live chat with the admin
 async function initPay(){
@@ -48,8 +47,9 @@ async function initPay(){
   const name=sub.plan==="mentor"?C.MENTOR.name:(C.PLANS[sub.plan]?.name||sub.plan)+" plan";
   $("#oid").textContent="#"+sub.id.slice(0,8).toUpperCase();
   $("#pname").textContent=name;
-  $("#pamount").textContent="$"+sub.price+(sub.billing==="yearly"?" /mo":"");
-  $("#pmeta").textContent=sub.billing==="yearly"?`Billed yearly: $${sub.price*12} total`:label(sub.billing);
+  const total=sub.billing==="yearly"?sub.price*12:sub.price;
+  $("#pamount").textContent="$"+total;
+  $("#pmeta").innerHTML=sub.billing==="yearly"?`<b class="hl">Yearly plan</b> · $${sub.price}/mo × 12 months`:sub.billing==="monthly"?`<b class="hl">Monthly plan</b> · paid every month`:`<b class="hl">One-time payment</b>`;
   const {data:set}=await sb.from("settings").select("value").eq("key","payment_methods").maybeSingle();
   $("#methods").innerHTML=linkify(set?.value?.text||"Binance Pay. Details will be shared in the chat.");
   const draw=s=>{
