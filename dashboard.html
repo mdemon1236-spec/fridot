@@ -61,6 +61,10 @@ async function load(){
   session=await requireAuth(); if(!session) return;
   me=await getProfile();
   if(!me){ $("#app").innerHTML='<div class="notice">Your profile is being created. Refresh in a moment.</div>'; $("#app").style.opacity=1; return; }
+  const md=session.user.user_metadata||{},gName=md.full_name||md.name,gPic=md.avatar_url||md.picture,upd={};
+  if(gPic&&!me.avatar_url) upd.avatar_url=gPic;
+  if(gName&&(!me.full_name||me.full_name===me.email.split("@")[0])) upd.full_name=gName;
+  if(Object.keys(upd).length){await sb.from("profiles").update(upd).eq("id",me.id);Object.assign(me,upd);}
   $("#av").innerHTML=avatarHTML(me);
   $("#hello").textContent="Hi, "+(me.full_name||"there");
   $("#em").textContent=me.email;
