@@ -42,10 +42,13 @@
   </div>
 
   <div class="panel"><h3>Your videos</h3><div class="tbl" id="orders"></div></div>
+
+  <div class="panel" id="chat-panel"><h3>Chat with Fridot</h3><div id="chat"></div></div>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="assets/js/config.js"></script>
 <script src="assets/js/app.js"></script>
+<script src="assets/js/chat.js"></script>
 <script>
 let me,session,subs=[];
 const q=new URLSearchParams(location.search);
@@ -72,6 +75,8 @@ async function load(){
   showCheckout();
   await loadSubs(); await loadOrders();
   $("#app").style.opacity=1;
+  mountChat($("#chat"),me.id,me,"Chat with the Fridot team");
+  if(location.hash==="#chat-panel") $("#chat-panel").scrollIntoView();
 }
 
 function showCheckout(){
