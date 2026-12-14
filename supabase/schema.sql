@@ -166,3 +166,63 @@ begin
   end if;
   return new;
 end $$;
+
+-- Payment page + automation: settings, keyword auto replies, auto messages
+alter table public.messages add column if not exists auto boolean not null default false;
+create table if not exists public.settings (key text primary key, value jsonb not null default '{}'::jsonb);
+alter table public.settings enable row level security;
+drop policy if exists "settings read" on public.settings;
+create policy "settings read" on public.settings for select to authenticated using (true);
+drop policy if exists "settings admin" on public.settings;
+create policy "settings admin" on public.settings for all using (is_admin()) with check (is_admin());
+grant select, insert, update on public.settings to authenticated;
+create table if not exists public.auto_replies (
+  id uuid primary key default gen_random_uuid(), keyword text not null, reply text not null,
+  active boolean not null default true, created_at timestamptz default now());
+alter table public.auto_replies enable row level security;
+drop policy if exists "auto admin" on public.auto_replies;
+create policy "auto admin" on public.auto_replies for all using (is_admin()) with check (is_admin());
+grant select, insert, update, delete on public.auto_replies to authenticated;
+insert into public.settings (key, value) values
+ ('payment_methods', jsonb_build_object('text', E'Binance Pay (USDT)\nWe will share our Binance Pay ID in the chat.\n\nNo Binance? Tell us in the chat which method you can use (bank transfer, PayPal, Payoneer...) and we will check it for you.')),
+ ('payment_message', jsonb_build_object('text', E'Hi! Thanks for choosing the {plan} plan ({amount}, {billing}).\nRight now we take payments through Binance Pay. Reply "binance" and we will send our Binance Pay ID.\nNo Binance? Tell us how you can pay and we will sort it out.\nYour plan starts as soon as we confirm your payment.'))
+on conflict (key) do nothing;
+insert into public.auto_replies (keyword, reply)
+select * from (values
+ ('binance', E'Great! We will share our Binance Pay ID here shortly. After you pay, post a screenshot of the payment in this chat so we can confirm it.'),
+ ('refund', E'Refunds go out by bank transfer, PayPal or Payoneer within 7-10 days, minus transaction fees. Full details: Refund policy on our Policies page.'),
+ ('revision', E'Every video includes 2 free revisions. Extra revisions are charged separately, and we tell you the price first.'),
+ ('how long', E'Delivery time depends on your plan and video length. We work in Bangladesh working hours, so allow for that. Mark a message as urgent if you need it fast.')
+) v(k, r) where not exists (select 1 from public.auto_replies);
+create or replace function public.owner_id() returns uuid language sql stable security definer set search_path = public as
+$$ select id from profiles where role = 'owner' order by created_at limit 1 $$;
+create or replace function public.on_sub_created() returns trigger language plpgsql security definer set search_path = public as $$
+declare msg text; oid uuid := owner_id();
+begin
+  select value->>'text' into msg from settings where key = 'payment_message';
+  if new.status = 'pending_payment' and coalesce(msg,'') <> '' and oid is not null then
+    insert into messages (user_id, sender_id, body, auto) values (new.user_id, oid,
+      replace(replace(replace(msg, '{plan}', initcap(new.plan)), '{amount}', '$' || new.price::text), '{billing}', replace(new.billing, '_', ' ')), true);
+  end if;
+  return new;
+end $$;
+drop trigger if exists sub_created on public.subscriptions;
+create trigger sub_created after insert on public.subscriptions for each row execute function public.on_sub_created();
+create or replace function public.on_message() returns trigger language plpgsql security definer set search_path = public as $$
+declare rep text; oid uuid := owner_id();
+begin
+  if new.auto or new.sender_id <> new.user_id or oid is null then return new; end if;
+  select reply into rep from auto_replies where active and position(lower(keyword) in lower(new.body)) > 0
+    order by length(keyword) desc limit 1;
+  if rep is not null and not exists (select 1 from messages m where m.user_id = new.user_id and m.auto and m.body = rep
+      and m.created_at > now() - interval '10 minutes') then
+    insert into messages (user_id, sender_id, body, auto) values (new.user_id, oid, rep, true);
+  end if;
+  return new;
+end $$;
+drop trigger if exists message_auto on public.messages;
+create trigger message_auto after insert on public.messages for each row execute function public.on_message();
+drop policy if exists "messages send" on public.messages;
+create policy "messages send" on public.messages for insert with check (
+  sender_id = auth.uid() and (is_admin() or (user_id = auth.uid() and auto = false and can_chat(auth.uid()))));
+alter publication supabase_realtime add table public.subscriptions;

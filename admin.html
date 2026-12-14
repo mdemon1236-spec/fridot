@@ -4,15 +4,16 @@
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Admin — Fridot</title>
-<link rel="stylesheet" href="assets/css/style.css?v=6">
+<link rel="stylesheet" href="assets/css/style.css?v=7">
 </head>
 <body>
+<div id="loader"><span class="logo"></span></div>
 <header class="nav"><div class="wrap"><a href="index.html" class="logo"></a>
   <div class="actions"><a href="dashboard.html">My dashboard</a><button class="btn btn-dark btn-sm" onclick="logout()">Log out</button></div>
 </div></header>
 <main class="wrap app" id="app" style="opacity:0">
   <h2>Admin</h2>
-  <div class="tabs"><button data-t="subs" class="on">Plans</button><button data-t="orders">Videos</button><button data-t="users">Users</button><button data-t="chats">Chats</button></div>
+  <div class="tabs"><button data-t="subs" class="on">Plans</button><button data-t="orders">Videos</button><button data-t="users">Users</button><button data-t="chats">Chats</button><button data-t="auto">Automation</button></div>
 
   <div id="t-subs" class="panel">
     <div style="display:flex;gap:10px;align-items:center;margin-bottom:12px;flex-wrap:wrap"><h3 style="margin:0;flex:1">Plans</h3>
@@ -33,13 +34,25 @@
     <p class="muted" style="font-size:13px;margin-bottom:10px">A person must log in once before you can make them admin.</p>
     <div class="tbl" id="users"></div>
   </div>
-  <div id="t-chats" class="panel hidden"><div class="tabs" id="chat-tabs"><button data-v="pay" data-l="💳 Payment chats" class="on">💳 Payment chats</button><button data-v="chat" data-l="💬 Chats">💬 Chats</button><button data-v="blocked" data-l="🚫 Blocked">🚫 Blocked</button></div><div class="admin-chat"><div id="threads"></div><div id="achat"><p class="muted">Pick a conversation.</p></div></div></div>
+  <div id="t-chats" class="panel hidden"><div class="tabs" id="chat-tabs"><button data-v="pay" data-i="card" data-l="Payment chats" class="on">Payment chats</button><button data-v="chat" data-i="chat" data-l="Chats">Chats</button><button data-v="blocked" data-i="ban" data-l="Blocked">Blocked</button></div><div class="admin-chat"><div id="threads"></div><div id="achat"><p class="muted">Pick a conversation.</p></div></div></div>
+  <div id="t-auto" class="panel hidden">
+    <h3><span data-icon="card"></span> Payment automation</h3>
+    <p class="muted" style="font-size:13px;margin-bottom:12px">Only people paying for a plan see this, on their payment page and in their payment chat.</p>
+    <div class="field"><label for="pm-methods">Payment methods (shown on the payment page)</label><textarea id="pm-methods" rows="4"></textarea></div>
+    <div class="field"><label for="pm-msg">Automatic first message in the payment chat. You can use {plan}, {amount} and {billing}.</label><textarea id="pm-msg" rows="5"></textarea></div>
+    <button class="btn btn-lime btn-sm" id="pm-save">Save payment settings</button>
+    <hr>
+    <h3><span data-icon="bot"></span> Auto replies</h3>
+    <p class="muted" style="font-size:13px;margin-bottom:12px">When a client's message contains a keyword, its reply is sent automatically (marked "Auto").</p>
+    <div id="ar-list"></div>
+    <button class="btn btn-dark btn-sm" id="ar-add"><span data-icon="plus" data-size="14"></span> Add auto reply</button>
+  </div>
   <p class="msg" id="msg"></p>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="assets/js/config.js?v=6"></script>
-<script src="assets/js/app.js?v=6"></script>
-<script src="assets/js/chat.js?v=6"></script>
+<script src="assets/js/config.js?v=7"></script>
+<script src="assets/js/app.js?v=7"></script>
+<script src="assets/js/chat.js?v=7"></script>
 <script>
 let me;
 const say=(t,ok)=>Object.assign($("#msg"),{textContent:t,className:"msg "+(ok?"ok":"err")});
@@ -47,7 +60,7 @@ const planName=p=>p==="mentor"?C.MENTOR.name:(C.PLANS[p]?.name||p);
 
 $$(".tabs button[data-t]").forEach(b=>b.onclick=()=>{
   $$(".tabs button[data-t]").forEach(x=>x.classList.toggle("on",x===b));
-  ["subs","orders","users","chats"].forEach(t=>$("#t-"+t).classList.toggle("hidden",t!==b.dataset.t));
+  ["subs","orders","users","chats","auto"].forEach(t=>$("#t-"+t).classList.toggle("hidden",t!==b.dataset.t));
 });
 
 async function init(){
@@ -56,7 +69,7 @@ async function init(){
   if(!me||!["admin","owner"].includes(me.role)){ location.href="dashboard.html"; return; }
   if(me.role==="owner") $("#owner-tools").classList.remove("hidden");
   const beat=()=>sb.from("site_status").update({admin_last_seen:new Date().toISOString()}).eq("id",1).then(()=>{}); beat(); setInterval(beat,60e3);
-  await Promise.all([loadSubs(),loadOrders(),loadUsers(),loadThreads()]);
+  await Promise.all([loadSubs(),loadOrders(),loadUsers(),loadThreads(),loadAuto()]);
   sb.channel("all-chats").on("postgres_changes",{event:"INSERT",schema:"public",table:"messages"},()=>loadThreads()).subscribe();
   $("#app").style.opacity=1;
 }
@@ -134,7 +147,7 @@ async function loadThreads(){
   (data||[]).forEach(m=>{ if(!seen.has(m.user_id)) seen.set(m.user_id,m); });
   const cat=m=>m.profiles?.blocked?"blocked":actSet.has(m.user_id)?"chat":"pay", counts={pay:0,chat:0,blocked:0};
   seen.forEach(m=>counts[cat(m)]++);
-  $$("#chat-tabs button").forEach(b=>b.textContent=`${b.dataset.l} (${counts[b.dataset.v]})`);
+  $$("#chat-tabs button").forEach(b=>b.innerHTML=`${icon(b.dataset.i,15)} ${b.dataset.l} (${counts[b.dataset.v]})`);
   const list=[...seen.values()].filter(m=>cat(m)===chatView);
   $("#threads").innerHTML=list.length?list.map(m=>`<div class="thread ${m.user_id===openThread?"on":""}" data-u="${m.user_id}">${avatarHTML(m.profiles,36)}<div><b>${esc(m.profiles?.full_name||m.profiles?.email||"User")}</b>${m.urgent?' <span class="u-tag">URGENT</span>':""}<div class="t-last">${esc(m.body)}</div></div></div>`).join(""):'<p class="muted">Nothing here.</p>';
   $$("#threads .thread").forEach(t=>t.onclick=()=>openChat(t.dataset.u,seen.get(t.dataset.u).profiles));
@@ -142,7 +155,7 @@ async function loadThreads(){
 function openChat(u,p){
   openThread=u; $$("#threads .thread").forEach(x=>x.classList.toggle("on",x.dataset.u===u));
   const blocked=!!p?.blocked;
-  mountChat($("#achat"),u,me,"Chat with "+(p?.full_name||p?.email||"user"),{admin:true,headExtra:`<button class="btn btn-dark btn-sm" id="blk">${blocked?"Unblock":"🚫 Block"}</button>`});
+  mountChat($("#achat"),u,me,"Chat with "+(p?.full_name||p?.email||"user"),{admin:true,headExtra:`<button class="btn btn-dark btn-sm" id="blk">${blocked?"Unblock":icon("ban",14)+" Block"}</button>`});
   $("#blk").onclick=async()=>{
     const {error}=await sb.from("profiles").update({blocked:!blocked}).eq("id",u);
     if(error) return say(error.message);
@@ -150,6 +163,25 @@ function openChat(u,p){
     $("#achat").innerHTML='<p class="muted">Pick a conversation.</p>'; openThread=null; loadThreads();
   };
 }
+// Automation: payment settings + keyword auto replies
+async function loadAuto(){
+  const {data:s}=await sb.from("settings").select("key,value");
+  const get=k=>s?.find(x=>x.key===k)?.value?.text||"";
+  $("#pm-methods").value=get("payment_methods"); $("#pm-msg").value=get("payment_message");
+  const {data:r}=await sb.from("auto_replies").select("*").order("created_at");
+  $("#ar-list").innerHTML=(r||[]).map(arRow).join("")||'<p class="muted">No auto replies yet.</p>';
+  bindAr();
+}
+const arRow=x=>`<div class="ar" data-id="${x.id||""}"><input class="ar-k" placeholder="Keyword, e.g. binance" aria-label="Keyword" value="${esc(x.keyword||"")}"><textarea class="ar-r" rows="2" placeholder="Reply" aria-label="Reply">${esc(x.reply||"")}</textarea><label class="ar-on"><input type="checkbox" ${x.active!==false?"checked":""}> On</label><button class="btn btn-lime btn-sm ar-s">Save</button><button class="ib ar-d" aria-label="Delete">${icon("trash",18)}</button></div>`;
+function bindAr(){ $$("#ar-list .ar").forEach(row=>{
+  $(".ar-s",row).onclick=async()=>{ const v={keyword:$(".ar-k",row).value.trim(),reply:$(".ar-r",row).value.trim(),active:$(".ar-on input",row).checked};
+    if(!v.keyword||!v.reply) return say("Add a keyword and a reply first");
+    const {error}=await (row.dataset.id?sb.from("auto_replies").update(v).eq("id",row.dataset.id):sb.from("auto_replies").insert(v));
+    error?say(error.message):(say("Auto reply saved",true),loadAuto()); };
+  $(".ar-d",row).onclick=async()=>{ if(row.dataset.id){ if(!confirm("Delete this auto reply?")) return; await sb.from("auto_replies").delete().eq("id",row.dataset.id); } loadAuto(); };
+});}
+$("#ar-add").onclick=()=>{ $("#ar-list .muted")?.remove(); $("#ar-list").insertAdjacentHTML("beforeend",arRow({})); bindAr(); };
+$("#pm-save").onclick=async()=>{ const {error}=await sb.from("settings").upsert([{key:"payment_methods",value:{text:$("#pm-methods").value}},{key:"payment_message",value:{text:$("#pm-msg").value}}]); error?say(error.message):say("Payment settings saved",true); };
 $("#sf").onchange=loadSubs; $("#of").onchange=loadOrders;
 init();
 </script>

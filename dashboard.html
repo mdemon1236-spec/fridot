@@ -3,11 +3,12 @@
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Dashboard — Fridot</title>
-<link rel="stylesheet" href="assets/css/style.css?v=6">
+<link rel="stylesheet" href="assets/css/style.css?v=7">
 </head>
 <body>
+<div id="loader"><span class="logo"></span></div>
 <header class="nav"><div class="wrap"><a href="index.html" class="logo"></a>
-  <div class="actions"><a href="admin.html" id="adminlink" class="hidden lime">Admin</a><a href="#" data-chat-link class="hidden">💬 Chat</a><a href="index.html#pricing" class="hide-m">Plans</a><button class="btn btn-dark btn-sm" onclick="logout()">Log out</button></div>
+  <div class="actions"><a href="admin.html" id="adminlink" class="hidden lime">Admin</a><a href="#" data-chat-link class="hidden"><span data-icon="chat" data-size="16"></span> Chat</a><a href="index.html#pricing" class="hide-m">Plans</a><button class="btn btn-dark btn-sm" onclick="logout()">Log out</button></div>
 </div></header>
 <main class="wrap app" id="app" style="opacity:0">
   <div class="app-head">
@@ -45,9 +46,9 @@
 
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="assets/js/config.js?v=6"></script>
-<script src="assets/js/app.js?v=6"></script>
-<script src="assets/js/chat.js?v=6"></script>
+<script src="assets/js/config.js?v=7"></script>
+<script src="assets/js/app.js?v=7"></script>
+<script src="assets/js/chat.js?v=7"></script>
 <script>
 let me,session,subs=[];
 const q=new URLSearchParams(location.search);
@@ -84,13 +85,12 @@ function showCheckout(){
   $("#co-body").innerHTML=`<p style="font-size:18px"><b>${esc(info.name)}</b>${plan!=="mentor"?` · ${label(billing)}`:""}</p>
     <p class="price" style="font-size:36px;font-weight:800">$${info.price}<span class="muted" style="font-size:14px;font-weight:500"> ${info.unit}</span></p>
     <p class="muted">${plan==="mentor"?"30-minute live 1-on-1 call.":`${info.minutes} minutes of finished video per month.`}</p>
-    <p class="muted" style="margin-top:8px">After you confirm, we'll email payment instructions to <b>${esc(me.email)}</b>. Your plan is activated once payment is received.</p>`;
+    <p class="muted" style="margin-top:8px">After you confirm, a payment chat opens where we tell you how to pay. Your plan starts once we confirm the payment.</p>`;
   $("#co-go").onclick=async()=>{
     $("#co-go").disabled=true;
-    const {error}=await sb.from("subscriptions").insert({user_id:me.id,plan,billing:plan==="mentor"?"one_time":billing,price:info.price,minutes_total:info.minutes});
+    const {data:ns,error}=await sb.from("subscriptions").insert({user_id:me.id,plan,billing:plan==="mentor"?"one_time":billing,price:info.price,minutes_total:info.minutes}).select().single();
     if(error){$("#co-go").disabled=false;return Object.assign($("#co-msg"),{textContent:error.message,className:"msg err"});}
-    history.replaceState(null,"","dashboard.html");
-    $("#checkout").classList.add("hidden"); await loadSubs(); initChatPopup();
+    location.href="pay.html?sub="+ns.id;
   };
 }
 
@@ -105,7 +105,7 @@ async function loadSubs(){
       ${s.plan==="mentor"?`<div class="muted" style="font-size:14px;margin-top:6px">${s.status==="active"?(C.CALENDLY?`<a class="lime" href="${C.CALENDLY}" target="_blank" rel="noopener">Pick your session time →</a>`:"We'll email you to schedule your session."):"Waiting for payment confirmation."}</div>`:
       `<div class="bar"><i style="width:${pct}%"></i></div>
       <div class="muted" style="font-size:14px">${s.minutes_used} of ${s.minutes_total} min used · <span class="lime">${Math.max(0,s.minutes_total-s.minutes_used)} min left</span>${s.period_end?` · renews ${fmtDate(s.period_end)}`:""}</div>`}
-      ${s.status==="pending_payment"?`<div class="muted" style="font-size:13px;margin-top:6px">Payment instructions will arrive by email. Questions? <a class="lime" href="mailto:${C.CONTACT_EMAIL}">${C.CONTACT_EMAIL}</a></div>`:""}
+      ${s.status==="pending_payment"?`<div class="muted" style="font-size:13px;margin-top:6px"><a class="btn btn-lime btn-sm" href="pay.html?sub=${s.id}">${icon("card",14)} Open payment chat</a></div>`:""}
     </div>`;}).join(""):`<p class="muted">No plan yet. <a class="lime" href="index.html#pricing">See plans →</a></p>`;
   const act=subs.filter(s=>s.status==="active"&&s.plan!=="mentor");
   $("#o-sub").innerHTML=act.map(s=>`<option value="${s.id}">${esc(C.PLANS[s.plan]?.name||s.plan)} — ${Math.max(0,s.minutes_total-s.minutes_used)} min left</option>`).join("");
